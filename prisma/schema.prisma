@@ -1,0 +1,355 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  PLATFORM_OWNER
+  HOTEL_OWNER
+  RECEPTIONIST
+}
+
+enum RoomStatus {
+  AVAILABLE
+  OCCUPIED
+  MAINTENANCE
+  BLOCKED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID_ONLINE
+  PAID_AT_RECEPTION
+  REFUNDED
+}
+
+enum PaymentMethod {
+  ONLINE_CARD
+  APPLE_PAY
+  MADA
+  CASH
+  POS_TERMINAL
+  BANK_TRANSFER
+}
+
+enum RoomServiceOrderStatus {
+  PENDING
+  PREPARING
+  DELIVERING
+  COMPLETED
+  CANCELLED
+}
+
+enum HousekeepingRequestType {
+  CLEANING
+  TOWELS
+  AMENITIES
+  MAINTENANCE
+}
+
+enum HousekeepingRequestStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model HotelSettings {
+  id                    String   @id @default("default")
+  nameAr                String   @map("name_ar")
+  nameEn                String   @map("name_en")
+  taglineAr             String?  @map("tagline_ar")
+  taglineEn             String?  @map("tagline_en")
+  cityAr                String   @map("city_ar")
+  cityEn                String   @map("city_en")
+  countryAr             String   @map("country_ar")
+  countryEn             String   @map("country_en")
+  addressAr             String   @map("address_ar")
+  addressEn             String   @map("address_en")
+  currency              String   @default("SAR")
+  defaultLocale         String   @default("ar") @map("default_locale")
+  timezone              String   @default("Asia/Riyadh")
+  logoUrl               String?  @map("logo_url")
+  primaryColor          String   @default("#0F172A") @map("primary_color")
+  accentColor           String   @default("#C5A059") @map("accent_color")
+  contactPhone          String   @map("contact_phone")
+  contactEmail          String   @map("contact_email")
+  whatsappNumber        String?  @map("whatsapp_number")
+  checkInTime           String   @default("15:00") @map("check_in_time")
+  checkOutTime          String   @default("12:00") @map("check_out_time")
+  wifiSsid              String   @map("wifi_ssid")
+  wifiPasswordEncrypted String   @map("wifi_password_encrypted")
+  directoryInfo         Json     @default("{}") @map("directory_info")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@map("hotel_settings")
+}
+
+model User {
+  id                   String                @id @default(uuid()) @db.Uuid
+  fullName             String                @map("full_name")
+  email                String                @unique
+  phone                String?
+  passwordHash         String                @map("password_hash")
+  role                 UserRole
+  isActive             Boolean               @default(true) @map("is_active")
+  sessionVersion       Int                   @default(1) @map("session_version")
+  lastLoginAt          DateTime?             @map("last_login_at")
+  createdAt            DateTime              @default(now()) @map("created_at")
+  updatedAt            DateTime              @updatedAt @map("updated_at")
+  updatedFeatureFlags  FeatureFlag[]         @relation("FeatureFlagUpdatedBy")
+  processedBookings    Booking[]             @relation("BookingProcessedBy")
+  handledOrders        RoomServiceOrder[]    @relation("RoomServiceOrderHandledBy")
+  handledHousekeeping  HousekeepingRequest[] @relation("HousekeepingHandledBy")
+  auditLogs            AuditLog[]            @relation("AuditLogActor")
+
+  @@index([role, isActive], map: "users_role_active_idx")
+  @@map("users")
+}
+
+model FeatureFlag {
+  id            String   @id @default(uuid()) @db.Uuid
+  key           String   @unique
+  isEnabled     Boolean  @default(true) @map("is_enabled")
+  descriptionAr String?  @map("description_ar")
+  descriptionEn String?  @map("description_en")
+  updatedById   String?  @map("updated_by") @db.Uuid
+  updatedBy     User?    @relation("FeatureFlagUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@index([updatedById], map: "feature_flags_updated_by_idx")
+  @@map("feature_flags")
+}
+
+model RoomType {
+  id                   String    @id @default(uuid()) @db.Uuid
+  slug                 String    @unique
+  nameAr               String    @map("name_ar")
+  nameEn               String    @map("name_en")
+  descriptionAr        String    @map("description_ar")
+  descriptionEn        String    @map("description_en")
+  basePrice            Decimal   @map("base_price") @db.Decimal(10, 2)
+  maxAdults            Int       @map("max_adults")
+  maxChildren          Int       @default(0) @map("max_children")
+  sizeSqm              Int       @map("size_sqm")
+  bedType              String    @map("bed_type")
+  viewType             String    @map("view_type")
+  amenities            Json      @default("[]")
+  images               Json      @default("[]")
+  cancellationPolicyAr String    @map("cancellation_policy_ar")
+  cancellationPolicyEn String    @map("cancellation_policy_en")
+  isActive             Boolean   @default(true) @map("is_active")
+  sortOrder            Int       @default(0) @map("sort_order")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+  rooms                Room[]
+  bookings             Booking[]
+
+  @@index([isActive, sortOrder], map: "room_types_active_sort_idx")
+  @@map("room_types")
+}
+
+model Room {
+  id                  String                @id @default(uuid()) @db.Uuid
+  roomNumber          String                @unique @map("room_number")
+  roomTypeId          String                @map("room_type_id") @db.Uuid
+  roomType            RoomType              @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+  floor               Int
+  status              RoomStatus            @default(AVAILABLE)
+  notes               String?
+  createdAt           DateTime              @default(now()) @map("created_at")
+  updatedAt           DateTime              @updatedAt @map("updated_at")
+  assignedBookings    Booking[]             @relation("AssignedRoomBookings")
+  staySessions        StaySession[]
+  roomServiceOrders   RoomServiceOrder[]
+  housekeepingRequests HousekeepingRequest[]
+
+  @@index([roomTypeId, status], map: "rooms_type_status_idx")
+  @@index([status], map: "rooms_status_idx")
+  @@map("rooms")
+}
+
+model Booking {
+  id                String        @id @default(uuid()) @db.Uuid
+  bookingRef        String        @unique @map("booking_ref")
+  roomTypeId        String        @map("room_type_id") @db.Uuid
+  roomType          RoomType      @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+  assignedRoomId    String?       @map("assigned_room_id") @db.Uuid
+  assignedRoom      Room?         @relation("AssignedRoomBookings", fields: [assignedRoomId], references: [id], onDelete: Restrict)
+  guestFullName     String        @map("guest_full_name")
+  guestPhone        String        @map("guest_phone")
+  guestEmail        String        @map("guest_email")
+  checkInDate       DateTime      @map("check_in_date") @db.Date
+  checkOutDate      DateTime      @map("check_out_date") @db.Date
+  adults            Int
+  children          Int           @default(0)
+  specialRequests   String?       @map("special_requests")
+  totalAmount       Decimal       @map("total_amount") @db.Decimal(10, 2)
+  bookingStatus     BookingStatus @default(PENDING) @map("booking_status")
+  paymentStatus     PaymentStatus @default(UNPAID) @map("payment_status")
+  paymentMethod     PaymentMethod? @map("payment_method")
+  paymentReference  String?       @map("payment_reference")
+  paidAt            DateTime?     @map("paid_at")
+  processedByUserId String?       @map("processed_by_user_id") @db.Uuid
+  processedByUser   User?         @relation("BookingProcessedBy", fields: [processedByUserId], references: [id], onDelete: SetNull)
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+  staySessions      StaySession[]
+
+  @@index([roomTypeId, bookingStatus, checkInDate, checkOutDate], map: "bookings_inventory_idx")
+  @@index([assignedRoomId, bookingStatus], map: "bookings_assigned_room_idx")
+  @@index([bookingStatus, checkInDate], map: "bookings_status_checkin_idx")
+  @@index([guestEmail], map: "bookings_guest_email_idx")
+  @@map("bookings")
+}
+
+model StaySession {
+  id                  String                @id @default(uuid()) @db.Uuid
+  bookingId           String                @map("booking_id") @db.Uuid
+  booking             Booking               @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  roomId              String                @map("room_id") @db.Uuid
+  room                Room                  @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  accessPinHash       String                @map("access_pin_hash")
+  signedTokenHash     String                @unique @map("signed_token_hash")
+  isActive            Boolean               @default(true) @map("is_active")
+  expiresAt           DateTime              @map("expires_at")
+  revokedAt           DateTime?             @map("revoked_at")
+  lastAccessedAt      DateTime?             @map("last_accessed_at")
+  createdAt           DateTime              @default(now()) @map("created_at")
+  updatedAt           DateTime              @updatedAt @map("updated_at")
+  roomServiceOrders   RoomServiceOrder[]
+  housekeepingRequests HousekeepingRequest[]
+
+  @@index([bookingId], map: "stay_sessions_booking_idx")
+  @@index([roomId, isActive], map: "stay_sessions_room_active_idx")
+  @@map("stay_sessions")
+}
+
+model RoomServiceCategory {
+  id            String            @id @default(uuid()) @db.Uuid
+  slug          String            @unique
+  nameAr        String            @map("name_ar")
+  nameEn        String            @map("name_en")
+  descriptionAr String?           @map("description_ar")
+  descriptionEn String?           @map("description_en")
+  sortOrder     Int               @default(0) @map("sort_order")
+  isActive      Boolean           @default(true) @map("is_active")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  items         RoomServiceItem[]
+
+  @@index([isActive, sortOrder], map: "rs_categories_active_sort_idx")
+  @@map("room_service_categories")
+}
+
+model RoomServiceItem {
+  id            String                 @id @default(uuid()) @db.Uuid
+  categoryId    String                 @map("category_id") @db.Uuid
+  category      RoomServiceCategory    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  nameAr        String                 @map("name_ar")
+  nameEn        String                 @map("name_en")
+  descriptionAr String?                @map("description_ar")
+  descriptionEn String?                @map("description_en")
+  price         Decimal                @db.Decimal(10, 2)
+  imageUrl      String?                @map("image_url")
+  isAvailable   Boolean                @default(true) @map("is_available")
+  sortOrder     Int                    @default(0) @map("sort_order")
+  createdAt     DateTime               @default(now()) @map("created_at")
+  updatedAt     DateTime               @updatedAt @map("updated_at")
+  orderItems    RoomServiceOrderItem[]
+
+  @@index([categoryId, isAvailable, sortOrder], map: "rs_items_category_avail_idx")
+  @@map("room_service_items")
+}
+
+model RoomServiceOrder {
+  id              String                 @id @default(uuid()) @db.Uuid
+  orderNumber     String                 @unique @map("order_number")
+  staySessionId   String                 @map("stay_session_id") @db.Uuid
+  staySession     StaySession            @relation(fields: [staySessionId], references: [id], onDelete: Restrict)
+  roomId          String                 @map("room_id") @db.Uuid
+  room            Room                   @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  status          RoomServiceOrderStatus @default(PENDING)
+  notes           String?
+  totalAmount     Decimal                @map("total_amount") @db.Decimal(10, 2)
+  handledByUserId String?                @map("handled_by_user_id") @db.Uuid
+  handledByUser   User?                  @relation("RoomServiceOrderHandledBy", fields: [handledByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+  items           RoomServiceOrderItem[]
+
+  @@index([staySessionId, createdAt], map: "rs_orders_session_created_idx")
+  @@index([roomId, status], map: "rs_orders_room_status_idx")
+  @@index([status, createdAt], map: "rs_orders_status_created_idx")
+  @@map("room_service_orders")
+}
+
+model RoomServiceOrderItem {
+  id         String           @id @default(uuid()) @db.Uuid
+  orderId    String           @map("order_id") @db.Uuid
+  order      RoomServiceOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId String           @map("menu_item_id") @db.Uuid
+  menuItem   RoomServiceItem  @relation(fields: [menuItemId], references: [id], onDelete: Restrict)
+  itemNameAr String           @map("item_name_ar")
+  itemNameEn String           @map("item_name_en")
+  unitPrice  Decimal          @map("unit_price") @db.Decimal(10, 2)
+  quantity   Int
+  lineTotal  Decimal          @map("line_total") @db.Decimal(10, 2)
+
+  @@index([orderId], map: "rs_order_items_order_idx")
+  @@map("room_service_order_items")
+}
+
+model HousekeepingRequest {
+  id              String                    @id @default(uuid()) @db.Uuid
+  staySessionId   String                    @map("stay_session_id") @db.Uuid
+  staySession     StaySession               @relation(fields: [staySessionId], references: [id], onDelete: Restrict)
+  roomId          String                    @map("room_id") @db.Uuid
+  room            Room                      @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  requestType     HousekeepingRequestType   @map("request_type")
+  notes           String?
+  status          HousekeepingRequestStatus @default(PENDING)
+  handledByUserId String?                   @map("handled_by_user_id") @db.Uuid
+  handledByUser   User?                     @relation("HousekeepingHandledBy", fields: [handledByUserId], references: [id], onDelete: SetNull)
+  createdAt       DateTime                  @default(now()) @map("created_at")
+  updatedAt       DateTime                  @updatedAt @map("updated_at")
+
+  @@index([staySessionId, createdAt], map: "hk_requests_session_created_idx")
+  @@index([roomId, status], map: "hk_requests_room_status_idx")
+  @@index([status, createdAt], map: "hk_requests_status_created_idx")
+  @@map("housekeeping_requests")
+}
+
+model AuditLog {
+  id           String    @id @default(uuid()) @db.Uuid
+  actorUserId  String?   @map("actor_user_id") @db.Uuid
+  actorUser    User?     @relation("AuditLogActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorRole    String    @map("actor_role")
+  actionType   String    @map("action_type")
+  targetEntity String    @map("target_entity")
+  targetId     String?   @map("target_id")
+  metadata     Json      @default("{}")
+  ipAddress    String?   @map("ip_address")
+  userAgent    String?   @map("user_agent")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([createdAt(sort: Desc)], map: "audit_logs_created_at_idx")
+  @@index([actorUserId, createdAt(sort: Desc)], map: "audit_logs_actor_created_idx")
+  @@index([targetEntity, targetId], map: "audit_logs_target_idx")
+  @@index([actionType], map: "audit_logs_action_idx")
+  @@map("audit_logs")
+}
