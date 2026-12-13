@@ -1,6 +1,7 @@
 import "dotenv/config";
 import crypto from "node:crypto";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import { createPrismaClient } from "../lib/db/prisma";
 import {
   CORE_FEATURE_FLAG_KEYS,
   FEATURE_FLAG_DEFINITIONS,
@@ -10,7 +11,7 @@ import { encryptSecret, hashPassword } from "../lib/security/crypto";
 import { createSignedStayToken } from "../lib/security/tokens";
 import { resolveRoomImages } from "../lib/public/room-media";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 function addDays(base: Date, days: number): Date {
   const d = new Date(
