@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { CSSProperties } from "react";
 import {
   IBM_Plex_Sans_Arabic,
   Inter,
@@ -7,6 +8,9 @@ import {
 import { getAllFeatureFlags } from "@/lib/feature-flags";
 import { FeatureFlagsProvider } from "@/lib/feature-flags/client";
 import { getDirection, getLocaleFromCookies } from "@/lib/i18n/config";
+import { LiveSiteConfigProvider } from "@/lib/live-config/client";
+import { computeContrastForeground } from "@/lib/live-config/theme";
+import { getPublicHotelSettings } from "@/lib/public/catalog";
 import "./globals.css";
 
 const arabicFont = IBM_Plex_Sans_Arabic({
@@ -27,11 +31,13 @@ const editorialSerif = Playfair_Display({
   variable: "--font-serif",
 });
 
-export const metadata: Metadata = {
-  title: "فندق القصر الملكي | Al-Qasr Royal Hotel — Riyadh",
-  description:
-    "Quiet-luxury Saudi hospitality in the heart of Riyadh. Direct reservations, real-time suite availability, and instant confirmation.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const hotel = await getPublicHotelSettings();
+  return {
+    title: `${hotel.nameAr} | ${hotel.nameEn}`,
+    description: hotel.taglineEn,
+  };
+}
 
 export const dynamic = "force-dynamic";
 
@@ -40,20 +46,33 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [locale, flags] = await Promise.all([
+  const [locale, flags, hotel] = await Promise.all([
     getLocaleFromCookies(),
     getAllFeatureFlags(),
+    getPublicHotelSettings(),
   ]);
   const dir = getDirection(locale);
+  const brandPrimary = hotel.primaryColor || "#121212";
+  const brandAccent = hotel.accentColor || "#C5A059";
+  const brandFg = computeContrastForeground(brandPrimary);
+
+  const rootStyle = {
+    "--brand-primary": brandPrimary,
+    "--brand-accent": brandAccent,
+    "--brand-primary-fg": brandFg,
+  } as CSSProperties;
 
   return (
     <html
       lang={locale}
       dir={dir}
+      style={rootStyle}
       className={`${arabicFont.variable} ${latinFont.variable} ${editorialSerif.variable}`}
     >
       <body className="min-h-screen bg-[#FAF8F5] text-[#121212] antialiased selection:bg-[#C5A059]/20 selection:text-[#121212]">
-        <FeatureFlagsProvider flags={flags}>{children}</FeatureFlagsProvider>
+        <LiveSiteConfigProvider initialHotel={hotel} initialFlags={flags}>
+          <FeatureFlagsProvider flags={flags}>{children}</FeatureFlagsProvider>
+        </LiveSiteConfigProvider>
       </body>
     </html>
   );

@@ -2,18 +2,10 @@ import { prisma } from "@/lib/db/prisma";
 import { listFeatureFlagRecords } from "@/lib/feature-flags";
 import { getLocaleFromCookies } from "@/lib/i18n/config";
 import { requireRole } from "@/lib/security";
-import {
-  BrandingPanel,
-  type BrandingSettingsDto,
-} from "@/components/admin/branding-panel";
-import {
-  FeatureFlagsPanel,
-  type AdminFeatureFlagItem,
-} from "@/components/admin/feature-flags-panel";
-import {
-  HotelOwnersPanel,
-  type HotelOwnerRow,
-} from "@/components/admin/hotel-owners-panel";
+import { AdminWorkspace } from "@/components/admin/admin-workspace";
+import type { BrandingSettingsDto } from "@/components/admin/branding-panel";
+import type { AdminFeatureFlagItem } from "@/components/admin/feature-flags-panel";
+import type { HotelOwnerRow } from "@/components/admin/hotel-owners-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +30,8 @@ export default async function AdminPortalPage() {
           contactPhone: true,
           contactEmail: true,
           whatsappNumber: true,
+          checkInTime: true,
+          checkOutTime: true,
         },
       })
       .catch(() => null),
@@ -78,6 +72,8 @@ export default async function AdminPortalPage() {
     contactPhone: "+966115550100",
     contactEmail: "concierge@alqasr-hotel.sa",
     whatsappNumber: "+966505550100",
+    checkInTime: "15:00",
+    checkOutTime: "12:00",
   };
 
   const initialOwners: HotelOwnerRow[] = owners.map((o) => ({
@@ -91,10 +87,11 @@ export default async function AdminPortalPage() {
   }));
 
   return (
-    <div className="space-y-8">
-      <FeatureFlagsPanel initialRecords={initialRecords} locale={locale} />
-      <BrandingPanel initialBranding={initialBranding} locale={locale} />
-      <HotelOwnersPanel initialOwners={initialOwners} locale={locale} />
-    </div>
+    <AdminWorkspace
+      initialRecords={initialRecords}
+      initialBranding={initialBranding}
+      initialOwners={initialOwners}
+      locale={locale}
+    />
   );
 }

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { UserRole } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import {
@@ -17,29 +18,11 @@ import {
   type FeatureFlagMap,
 } from "./constants";
 
-const CACHE_TTL_MS = 5_000;
-
-interface FlagCacheState {
-  flags: FeatureFlagMap;
-  expiresAt: number;
-}
-
-let flagCache: FlagCacheState | null = null;
-
 export function invalidateFeatureFlagsCache(): void {
-  flagCache = null;
+  // No cross-request stale cache; kept for API compatibility.
 }
 
-/**
- * Fetches all 8 core feature flags with a short 5-second server-side TTL cache.
- * Falls back to defaults only when the database is unavailable or unmigrated at boot/build time.
- */
-export async function getAllFeatureFlags(): Promise<FeatureFlagMap> {
-  const now = Date.now();
-  if (flagCache && flagCache.expiresAt > now) {
-    return { ...flagCache.flags };
-  }
-
+const fetchFlagsPerRequest = cache(async (): Promise<FeatureFlagMap> => {
   try {
     const rows = await prisma.featureFlag.findMany({
       select: { key: true, isEnabled: true },
@@ -52,12 +35,7 @@ export async function getAllFeatureFlags(): Promise<FeatureFlagMap> {
       }
     }
 
-    flagCache = {
-      flags: resolved,
-      expiresAt: now + CACHE_TTL_MS,
-    };
-
-    return { ...resolved };
+    return resolved;
   } catch (error) {
     console.warn(
       "[FeatureFlags] Database unavailable or unmigrated; falling back to safe defaults.",
@@ -65,6 +43,15 @@ export async function getAllFeatureFlags(): Promise<FeatureFlagMap> {
     );
     return { ...DEFAULT_FEATURE_FLAGS };
   }
+});
+
+/**
+ * Fetches all core feature flags with zero cross-request staleness so Admin
+ * kill-switches propagate immediately across the site, while deduplicating within a single request.
+ */
+export async function getAllFeatureFlags(): Promise<FeatureFlagMap> {
+  const resolved = await fetchFlagsPerRequest();
+  return { ...resolved };
 }
 
 export async function isFeatureEnabled(key: FeatureFlagKey): Promise<boolean> {

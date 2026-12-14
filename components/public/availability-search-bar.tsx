@@ -143,9 +143,9 @@ export function AvailabilitySearchBar({
 
         <button
           type="submit"
-          className="inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#121212] px-5 text-sm font-medium text-[#FAF8F5] transition-colors hover:bg-[#2A2A2A]"
+          className="inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary,#121212)] px-5 text-sm font-medium text-[var(--brand-primary-fg,#FAF8F5)] transition-opacity hover:opacity-90"
         >
-          <Search className="h-4 w-4 text-[#C5A059]" />
+          <Search className="h-4 w-4 text-[var(--brand-accent,#C5A059)]" />
           <span>{t.searchSubmit}</span>
         </button>
       </div>

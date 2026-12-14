@@ -1,14 +1,20 @@
+"use client";
+
+import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { BedDouble, Eye, Maximize2, Users } from "lucide-react";
+import { Compass } from "lucide-react";
+import { useFeatureFlag } from "@/lib/feature-flags/client";
 import type { Locale } from "@/lib/i18n/config";
 import { formatCurrency, getDictionary } from "@/lib/i18n/dictionaries";
-import type { PublicRoomTypeItem } from "@/lib/public/catalog";
+import { useLiveHotelSettings } from "@/lib/live-config/client";
+import type { PublicRoomTypeItem } from "@/lib/public/types";
+import { Room360QuickModal } from "./room-panorama-360";
 
 export function RoomCard({
   room,
   locale,
-  currency,
+  currency: initialCurrency,
   searchQuery,
   showAvailability = false,
 }: {
@@ -23,6 +29,11 @@ export function RoomCard({
   };
   showAvailability?: boolean;
 }) {
+  const liveHotel = useLiveHotelSettings();
+  const tour360Enabled = useFeatureFlag("enable_360_room_tour");
+  const [open360, setOpen360] = useState(false);
+
+  const currency = liveHotel.currency || initialCurrency;
   const t = getDictionary(locale);
   const name = locale === "ar" ? room.nameAr : room.nameEn;
   const description = locale === "ar" ? room.descriptionAr : room.descriptionEn;
@@ -49,108 +60,117 @@ export function RoomCard({
     : detailHref;
 
   const canReserve = room.available && room.fitsOccupancy;
+  const primaryActionHref = canReserve ? checkoutHref : detailHref;
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E8E3DC] bg-[#FFFFFF] transition-colors hover:border-[#C5A059]/60">
-      <Link href={detailHref} className="relative block aspect-[4/3] overflow-hidden bg-[#EFECE6]">
-        {coverImage ? (
-          <Image
-            src={coverImage}
-            alt={name}
-            fill
-            sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-            className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
-          />
-        ) : null}
+    <>
+      <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E8E3DC] bg-[#FFFFFF] transition-all duration-300 hover:border-[var(--brand-accent,#C5A059)]/70 hover:shadow-md">
+        <div className="relative aspect-[16/10] overflow-hidden bg-[#EFECE6]">
+          <Link href={detailHref} className="block h-full w-full">
+            {coverImage ? (
+              <Image
+                src={coverImage}
+                alt={name}
+                fill
+                sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+              />
+            ) : null}
+          </Link>
 
-        {showAvailability && room.remainingRooms !== null ? (
-          <div className="absolute start-3 top-3">
-            {room.available ? (
-              <span className="inline-flex items-center rounded-full border border-[#C5A059]/40 bg-[#FFFFFF]/95 px-3 py-1 text-xs font-medium text-[#121212] backdrop-blur-sm tabular-nums">
-                {t.roomsLeft.replace("{count}", String(room.remainingRooms))}
-              </span>
-            ) : (
-              <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50/95 px-3 py-1 text-xs font-medium text-rose-800 backdrop-blur-sm">
-                {t.soldOut}
-              </span>
-            )}
-          </div>
-        ) : null}
-      </Link>
+          {showAvailability && room.remainingRooms !== null ? (
+            <div className="pointer-events-none absolute start-3 top-3">
+              {room.available ? (
+                <span className="inline-flex items-center rounded-full border border-[#E8E3DC] bg-[#FFFFFF]/92 px-2.5 py-1 text-[11px] font-medium text-[#121212] backdrop-blur-sm tabular-nums">
+                  {t.roomsLeft.replace("{count}", String(room.remainingRooms))}
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50/95 px-2.5 py-1 text-[11px] font-medium text-rose-800 backdrop-blur-sm">
+                  {t.soldOut}
+                </span>
+              )}
+            </div>
+          ) : null}
 
-      <div className="flex flex-1 flex-col justify-between p-6">
-        <div className="space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <h3 className="font-editorial text-xl font-semibold text-[#121212]">
-              <Link href={detailHref} className="hover:text-[#C5A059] transition-colors">
-                {name}
-              </Link>
-            </h3>
-          </div>
-
-          <p className="line-clamp-2 text-sm leading-relaxed text-[#5A5A5A]">
-            {description}
-          </p>
-
-          <div className="grid grid-cols-2 gap-y-2 border-t border-[#E8E3DC] pt-3 text-xs text-[#5A5A5A]">
-            <span className="flex items-center gap-1.5">
-              <Maximize2 className="h-3.5 w-3.5 text-[#C5A059]" />
-              <span className="tabular-nums">
-                {room.sizeSqm} {t.sqmUnit}
-              </span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5 text-[#C5A059]" />
-              <span className="tabular-nums">
-                {room.maxAdults} {t.adultsLabel}
-                {room.maxChildren > 0 ? ` · ${room.maxChildren} ${t.childrenLabel}` : ""}
-              </span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <BedDouble className="h-3.5 w-3.5 text-[#C5A059]" />
-              <span>{room.bedType}</span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Eye className="h-3.5 w-3.5 text-[#C5A059]" />
-              <span>{room.viewType}</span>
-            </span>
-          </div>
-
-          {showAvailability && !room.fitsOccupancy ? (
-            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              {t.noRoomsFitOccupancy}
-            </p>
+          {tour360Enabled ? (
+            <button
+              type="button"
+              onClick={() => setOpen360(true)}
+              className="absolute bottom-3 end-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#121212]/78 px-3 py-1.5 text-[11px] font-medium text-white backdrop-blur-md transition hover:bg-[#121212]"
+            >
+              <Compass className="h-3.5 w-3.5 text-[var(--brand-accent,#C5A059)]" />
+              <span>{locale === "ar" ? "جولة 360°" : "360° View"}</span>
+            </button>
           ) : null}
         </div>
 
-        <div className="mt-6 flex items-end justify-between gap-4 border-t border-[#E8E3DC] pt-4">
-          <div>
-            <p className="text-[11px] uppercase tracking-wider text-[#5A5A5A]">
-              {t.perNight}
-            </p>
-            <p className="text-lg font-semibold text-[#121212] tabular-nums">
-              {formatCurrency(room.basePrice, currency, locale)}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href={detailHref}
-              className="rounded-full border border-[#E8E3DC] px-4 py-2 text-xs font-medium text-[#121212] transition-colors hover:border-[#121212]"
-            >
-              {t.exploreSuite}
-            </Link>
-            {canReserve ? (
+        <div className="flex flex-1 flex-col justify-between p-5">
+          <div className="space-y-2.5">
+            <h3 className="font-editorial text-xl font-semibold text-[#121212]">
               <Link
-                href={checkoutHref}
-                className="rounded-full bg-[#121212] px-4 py-2 text-xs font-medium text-[#FAF8F5] transition-colors hover:bg-[#2A2A2A]"
+                href={detailHref}
+                className="transition-colors hover:text-[var(--brand-accent,#C5A059)]"
               >
-                {t.reserveSuite}
+                {name}
               </Link>
+            </h3>
+
+            <p className="line-clamp-2 text-xs leading-relaxed text-[#5A5A5A] sm:text-sm">
+              {description}
+            </p>
+
+            <p className="pt-1 text-xs text-[#5A5A5A] tabular-nums">
+              {room.sizeSqm} {t.sqmUnit} · {room.bedType} · {room.maxAdults}{" "}
+              {t.adultsLabel}
+            </p>
+
+            {showAvailability && !room.fitsOccupancy ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+                {t.noRoomsFitOccupancy}
+              </p>
             ) : null}
           </div>
+
+          <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#E8E3DC] pt-4">
+            <div>
+              <span className="text-base font-semibold text-[#121212] tabular-nums sm:text-lg">
+                {formatCurrency(room.basePrice, currency, locale)}
+              </span>
+              <span className="ms-1 text-[11px] text-[#5A5A5A]">
+                / {t.perNight}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Link
+                href={detailHref}
+                className="rounded-full border border-[#E8E3DC] px-3.5 py-2 text-xs font-medium text-[#121212] transition-colors hover:border-[#121212]"
+              >
+                {t.exploreSuite}
+              </Link>
+              {canReserve ? (
+                <Link
+                  href={primaryActionHref}
+                  className="rounded-full bg-[var(--brand-primary,#121212)] px-4 py-2 text-xs font-medium text-[var(--brand-primary-fg,#FAF8F5)] transition-opacity hover:opacity-90"
+                >
+                  {t.reserveSuite}
+                </Link>
+              ) : null}
+            </div>
+          </div>
         </div>
-      </div>
-    </article>
+      </article>
+
+      {tour360Enabled ? (
+        <Room360QuickModal
+          open={open360}
+          onClose={() => setOpen360(false)}
+          panoramaUrl={room.panoramaUrl}
+          roomTitle={name}
+          detailHref={detailHref}
+          locale={locale}
+        />
+      ) : null}
+    </>
   );
 }

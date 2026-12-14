@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db/prisma";
+import { isDatabaseConfigured, prisma, shouldUseEdgeStore } from "@/lib/db/prisma";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const startedAt = Date.now();
+  const usingEdge = shouldUseEdgeStore();
   try {
     await prisma.$queryRaw`SELECT 1`;
 
@@ -19,8 +20,9 @@ export async function GET() {
       {
         ok: true,
         status: "healthy",
-        phase: 1,
-        database: "connected",
+        phase: 4,
+        storage: usingEdge ? "cloudflare-kv-edge" : "postgresql",
+        database: isDatabaseConfigured() && !usingEdge ? "connected" : "edge-kv-active",
         latencyMs: Date.now() - startedAt,
         counts: {
           featureFlags: flagCount,

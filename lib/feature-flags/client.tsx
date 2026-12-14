@@ -1,35 +1,24 @@
 "use client";
 
-import React, { createContext, useContext } from "react";
-import {
-  DEFAULT_FEATURE_FLAGS,
-  type FeatureFlagKey,
-  type FeatureFlagMap,
-} from "./constants";
-
-const FeatureFlagsContext = createContext<FeatureFlagMap>(DEFAULT_FEATURE_FLAGS);
+import React from "react";
+import { useLiveSiteConfig } from "@/lib/live-config/client";
+import type { FeatureFlagKey, FeatureFlagMap } from "./constants";
 
 export function FeatureFlagsProvider({
-  flags,
   children,
 }: {
-  flags: FeatureFlagMap;
+  flags?: FeatureFlagMap;
   children: React.ReactNode;
 }) {
-  return (
-    <FeatureFlagsContext.Provider value={flags}>
-      {children}
-    </FeatureFlagsContext.Provider>
-  );
+  return <>{children}</>;
 }
 
 export function useFeatureFlags(): FeatureFlagMap {
-  return useContext(FeatureFlagsContext);
+  return useLiveSiteConfig().flags;
 }
 
 export function useFeatureFlag(key: FeatureFlagKey): boolean {
-  const flags = useFeatureFlags();
-  return flags[key];
+  return useLiveSiteConfig().flags[key];
 }
 
 export function FeatureGate({

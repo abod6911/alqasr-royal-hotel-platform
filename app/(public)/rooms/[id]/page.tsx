@@ -22,7 +22,7 @@ import {
   calculateNightsCount,
   computeStayPriceBreakdown,
 } from "@/services/pricing.service";
-import { RoomGallery } from "@/components/public/room-gallery";
+import { RoomDetailMedia } from "@/components/public/room-detail-media";
 import { SiteFooter } from "@/components/public/site-footer";
 import { SiteHeader } from "@/components/public/site-header";
 import { StickyPriceCard } from "@/components/public/sticky-price-card";
@@ -115,10 +115,12 @@ export default async function RoomDetailPage({
           </p>
         </div>
 
-        <RoomGallery
+        <RoomDetailMedia
           images={room.images}
+          panoramaUrl={room.panoramaUrl}
           title={title}
           photosLabel={t.galleryPhotosCount}
+          locale={locale}
         />
 
         <div className="mt-10 grid gap-10 lg:grid-cols-12">

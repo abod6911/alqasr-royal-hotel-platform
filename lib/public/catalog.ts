@@ -1,69 +1,22 @@
+import { cache } from "react";
 import { prisma } from "@/lib/db/prisma";
 import { checkRoomTypeAvailability } from "@/services/booking.service";
-import { resolveRoomImages } from "./room-media";
+import { resolveRoomImages, resolveRoomPanoramaUrl } from "./room-media";
+import {
+  DEFAULT_PUBLIC_HOTEL,
+  type PublicHotelSettings,
+  type PublicRoomTypeItem,
+} from "./types";
 
-export interface PublicHotelSettings {
-  nameAr: string;
-  nameEn: string;
-  taglineAr: string;
-  taglineEn: string;
-  cityAr: string;
-  cityEn: string;
-  countryAr: string;
-  countryEn: string;
-  addressAr: string;
-  addressEn: string;
-  currency: string;
-  contactPhone: string;
-  contactEmail: string;
-  checkInTime: string;
-  checkOutTime: string;
-}
-
-const DEFAULT_PUBLIC_HOTEL: PublicHotelSettings = {
-  nameAr: "فندق القصر الملكي",
-  nameEn: "Al-Qasr Royal Hotel",
-  taglineAr: "ضيافة سعودية فاخرة وتجربة إقامة ذكية",
-  taglineEn: "Luxury Saudi Hospitality & Smart Stay Experience",
-  cityAr: "الرياض",
-  cityEn: "Riyadh",
-  countryAr: "المملكة العربية السعودية",
-  countryEn: "Saudi Arabia",
-  addressAr: "طريق الملك فهد، حي العليا، الرياض 12214",
-  addressEn: "King Fahd Road, Al Olaya, Riyadh 12214",
-  currency: "SAR",
-  contactPhone: "+966115550100",
-  contactEmail: "concierge@alqasr-hotel.sa",
-  checkInTime: "15:00",
-  checkOutTime: "12:00",
+export {
+  DEFAULT_PUBLIC_HOTEL,
+  type PublicHotelSettings,
+  type PublicRoomTypeItem,
 };
-
-export interface PublicRoomTypeItem {
-  id: string;
-  slug: string;
-  nameAr: string;
-  nameEn: string;
-  descriptionAr: string;
-  descriptionEn: string;
-  basePrice: number;
-  maxAdults: number;
-  maxChildren: number;
-  sizeSqm: number;
-  bedType: string;
-  viewType: string;
-  amenities: string[];
-  images: string[];
-  cancellationPolicyAr: string;
-  cancellationPolicyEn: string;
-  totalBookableRooms: number;
-  remainingRooms: number | null;
-  available: boolean;
-  fitsOccupancy: boolean;
-}
 
 const FALLBACK_CATALOG: Omit<
   PublicRoomTypeItem,
-  "remainingRooms" | "available" | "fitsOccupancy"
+  "remainingRooms" | "available" | "fitsOccupancy" | "panoramaUrl"
 >[] = [
   {
     id: "00000000-0000-4000-8000-000000000101",
@@ -181,38 +134,55 @@ const FALLBACK_CATALOG: Omit<
   },
 ];
 
-export async function getPublicHotelSettings(): Promise<PublicHotelSettings> {
-  try {
-    const row = await prisma.hotelSettings.findUnique({
-      where: { id: "default" },
-      select: {
-        nameAr: true,
-        nameEn: true,
-        taglineAr: true,
-        taglineEn: true,
-        cityAr: true,
-        cityEn: true,
-        countryAr: true,
-        countryEn: true,
-        addressAr: true,
-        addressEn: true,
-        currency: true,
-        contactPhone: true,
-        contactEmail: true,
-        checkInTime: true,
-        checkOutTime: true,
-      },
-    });
-    if (!row) return DEFAULT_PUBLIC_HOTEL;
-    return {
-      ...row,
-      taglineAr: row.taglineAr ?? DEFAULT_PUBLIC_HOTEL.taglineAr,
-      taglineEn: row.taglineEn ?? DEFAULT_PUBLIC_HOTEL.taglineEn,
-    };
-  } catch {
-    return DEFAULT_PUBLIC_HOTEL;
+export const getPublicHotelSettings = cache(
+  async (): Promise<PublicHotelSettings> => {
+    try {
+      const row = await prisma.hotelSettings.findUnique({
+        where: { id: "default" },
+        select: {
+          nameAr: true,
+          nameEn: true,
+          taglineAr: true,
+          taglineEn: true,
+          cityAr: true,
+          cityEn: true,
+          countryAr: true,
+          countryEn: true,
+          addressAr: true,
+          addressEn: true,
+          currency: true,
+          logoUrl: true,
+          primaryColor: true,
+          accentColor: true,
+          contactPhone: true,
+          contactEmail: true,
+          whatsappNumber: true,
+          checkInTime: true,
+          checkOutTime: true,
+          updatedAt: true,
+        },
+      });
+      if (!row) return DEFAULT_PUBLIC_HOTEL;
+      return {
+        ...row,
+        taglineAr: row.taglineAr ?? DEFAULT_PUBLIC_HOTEL.taglineAr,
+        taglineEn: row.taglineEn ?? DEFAULT_PUBLIC_HOTEL.taglineEn,
+        logoUrl: row.logoUrl ?? null,
+        primaryColor: row.primaryColor || DEFAULT_PUBLIC_HOTEL.primaryColor,
+        accentColor: row.accentColor || DEFAULT_PUBLIC_HOTEL.accentColor,
+        whatsappNumber: row.whatsappNumber ?? DEFAULT_PUBLIC_HOTEL.whatsappNumber,
+        updatedAt:
+          row.updatedAt instanceof Date
+            ? row.updatedAt.toISOString()
+            : typeof row.updatedAt === "string"
+              ? row.updatedAt
+              : undefined,
+      };
+    } catch {
+      return DEFAULT_PUBLIC_HOTEL;
+    }
   }
-}
+);
 
 export function getDefaultSearchDates(): {
   checkInDate: string;
@@ -298,6 +268,7 @@ export async function getPublicRoomTypesWithAvailability(params?: {
           viewType: rt.viewType,
           amenities: normalizeAmenities(rt.amenities),
           images: resolveRoomImages(rt.slug, rt.images),
+          panoramaUrl: resolveRoomPanoramaUrl(rt.slug, rt.images),
           cancellationPolicyAr: rt.cancellationPolicyAr,
           cancellationPolicyEn: rt.cancellationPolicyEn,
           totalBookableRooms,
@@ -312,6 +283,7 @@ export async function getPublicRoomTypesWithAvailability(params?: {
   } catch {
     const fallbackRooms: PublicRoomTypeItem[] = FALLBACK_CATALOG.map((item) => ({
       ...item,
+      panoramaUrl: resolveRoomPanoramaUrl(item.slug, []),
       remainingRooms: item.totalBookableRooms,
       available: true,
       fitsOccupancy: adults <= item.maxAdults && children <= item.maxChildren,

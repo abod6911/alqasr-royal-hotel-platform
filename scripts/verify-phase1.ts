@@ -128,7 +128,7 @@ async function runPhase1Verification() {
   assert.equal(hasPermission("RECEPTIONIST", "audit_logs:read"), false);
 
   // 8. Feature Flags defaults & reference generators
-  assert.equal(CORE_FEATURE_FLAG_KEYS.length, 8);
+  assert.equal(CORE_FEATURE_FLAG_KEYS.length, 9);
   assert.equal(DEFAULT_FEATURE_FLAGS.maintenance_mode, false);
   assert.equal(DEFAULT_FEATURE_FLAGS.enable_online_payments, true);
   assert.match(generateBookingRef(), /^QSR-\d{4}-[0-9A-F]{6}$/);

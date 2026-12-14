@@ -8,6 +8,12 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "kv_namespaces": [
+    {
+      "binding": "HOTEL_STATE",
+      "id": "d6bc1325563349edbbe447cd04d5aa78"
+    }
+  ],
   "observability": {
     "enabled": true,
     "traces": {

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Calendar, CheckCircle2, ShieldAlert } from "lucide-react";
 import type { Locale } from "@/lib/i18n/config";
 import { formatCurrency, getDictionary } from "@/lib/i18n/dictionaries";
+import { useLiveHotelSettings } from "@/lib/live-config/client";
 import type { StayPriceBreakdown } from "@/services/pricing.service";
 
 function getTodayIso(): string {
@@ -19,7 +20,7 @@ export function StickyPriceCard({
   maxAdults,
   maxChildren,
   locale,
-  currency,
+  currency: initialCurrency,
   initialCheckIn,
   initialCheckOut,
   initialAdults,
@@ -41,6 +42,8 @@ export function StickyPriceCard({
   initialAvailable: boolean;
   initialRemaining: number | null;
 }) {
+  const liveHotel = useLiveHotelSettings();
+  const currency = liveHotel.currency || initialCurrency;
   const t = getDictionary(locale);
   const todayIso = getTodayIso();
 
@@ -246,7 +249,7 @@ export function StickyPriceCard({
         ) : available ? (
           <Link
             href={checkoutHref}
-            className="flex w-full items-center justify-center rounded-full bg-[#121212] px-6 py-3.5 text-sm font-medium text-[#FAF8F5] transition-colors hover:bg-[#2A2A2A]"
+            className="flex w-full items-center justify-center rounded-full bg-[var(--brand-primary,#121212)] px-6 py-3.5 text-sm font-medium text-[var(--brand-primary-fg,#FAF8F5)] transition-opacity hover:opacity-90"
           >
             {t.proceedToCheckout}
           </Link>

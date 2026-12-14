@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { setFeatureFlag } from "@/lib/feature-flags";
@@ -38,6 +39,12 @@ export const PATCH = withApiErrorHandling(
       ipAddress,
       userAgent,
     });
+
+    try {
+      revalidatePath("/", "layout");
+    } catch {
+      // Safe outside Next request cache
+    }
 
     return NextResponse.json({
       ok: true,

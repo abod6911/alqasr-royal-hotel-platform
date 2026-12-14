@@ -63,6 +63,7 @@ export function RoomsManager({
   const [bedType, setBedType] = useState("1 King Bed");
   const [viewType, setViewType] = useState("City View");
   const [imageUrl, setImageUrl] = useState("");
+  const [panoramaUrl, setPanoramaUrl] = useState("");
 
   // Add Physical Room form
   const [roomNumber, setRoomNumber] = useState("");
@@ -105,7 +106,12 @@ export function RoomsManager({
           bedType,
           viewType,
           amenities: ["wifi_high_speed", "smart_tv", "espresso_machine"],
-          images: imageUrl.trim() ? [imageUrl.trim()] : [],
+          images: [
+            ...(imageUrl.trim() ? [imageUrl.trim()] : []),
+            ...(panoramaUrl.trim()
+              ? [`${panoramaUrl.trim().replace(/#panorama360$/, "")}#panorama360`]
+              : []),
+          ],
           cancellationPolicyAr: "إلغاء مجاني قبل 24 ساعة من موعد الوصول.",
           cancellationPolicyEn: "Free cancellation up to 24 hours prior to arrival.",
           isActive: true,
@@ -123,6 +129,7 @@ export function RoomsManager({
       setNameAr("");
       setNameEn("");
       setImageUrl("");
+      setPanoramaUrl("");
       await refreshAll();
     } finally {
       setBusy(false);
@@ -338,6 +345,14 @@ export function RoomsManager({
             onChange={(e) => setImageUrl(e.target.value)}
             placeholder="Image URL (https://...)"
             className="rounded-xl border border-[#E8E3DC] bg-[#FFFFFF] px-3 py-2 text-xs"
+          />
+          <input
+            type="text"
+            value={panoramaUrl}
+            dir="ltr"
+            onChange={(e) => setPanoramaUrl(e.target.value)}
+            placeholder="360° Panorama URL (https://...)"
+            className="rounded-xl border border-[#E8E3DC] bg-[#FFFFFF] px-3 py-2 text-xs sm:col-span-3"
           />
           <button
             type="submit"

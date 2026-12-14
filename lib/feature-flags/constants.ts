@@ -6,6 +6,7 @@ export const CORE_FEATURE_FLAG_KEYS = [
   "enable_promo_codes",
   "enable_guest_reviews",
   "enable_multilingual_switcher",
+  "enable_360_room_tour",
   "maintenance_mode",
 ] as const;
 
@@ -82,6 +83,16 @@ export const FEATURE_FLAG_DEFINITIONS: Record<
     descriptionAr: "تفعيل التبديل بين اللغة العربية (RTL) والإنجليزية (LTR).",
     descriptionEn: "Enable switching between Arabic (RTL) and English (LTR).",
   },
+  enable_360_room_tour: {
+    key: "enable_360_room_tour",
+    defaultEnabled: true,
+    labelAr: "جولة الغرف التفاعلية 360°",
+    labelEn: "360° Interactive Room Tour",
+    descriptionAr:
+      "تمكين الضيوف من استعراض الغرف بزاوية 360° من جميع الاتجاهات مباشرة قبل فتح صفحة الغرفة الكاملة.",
+    descriptionEn:
+      "Allow guests to explore rooms in interactive 360° panoramic view from all angles before opening the full suite page.",
+  },
   maintenance_mode: {
     key: "maintenance_mode",
     defaultEnabled: false,
@@ -100,6 +111,7 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlagMap = {
   enable_promo_codes: true,
   enable_guest_reviews: true,
   enable_multilingual_switcher: true,
+  enable_360_room_tour: true,
   maintenance_mode: false,
 };
 

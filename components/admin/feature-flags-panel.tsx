@@ -9,6 +9,7 @@ import {
 } from "@/lib/feature-flags/constants";
 import type { Locale } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionaries";
+import { useLiveSiteConfig } from "@/lib/live-config/client";
 
 export interface AdminFeatureFlagItem {
   key: FeatureFlagKey;
@@ -26,6 +27,7 @@ export function FeatureFlagsPanel({
   locale: Locale;
 }) {
   const router = useRouter();
+  const { publishLiveUpdate } = useLiveSiteConfig();
   const t = getDictionary(locale);
   const [records, setRecords] = useState<AdminFeatureFlagItem[]>(initialRecords);
   const [pendingKey, setPendingKey] = useState<FeatureFlagKey | null>(null);
@@ -73,6 +75,9 @@ export function FeatureFlagsPanel({
             : item
         )
       );
+      publishLiveUpdate({
+        flags: { [key]: data.flag.isEnabled },
+      });
       router.refresh();
     } catch {
       setError("Network error while toggling feature flag");

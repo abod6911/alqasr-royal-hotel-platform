@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -36,6 +37,8 @@ const brandingSchema = z.object({
   contactPhone: z.string().trim().min(6).max(32),
   contactEmail: z.string().trim().email().max(254),
   whatsappNumber: z.string().trim().max(32).optional().nullable(),
+  checkInTime: z.string().trim().min(3).max(16).optional(),
+  checkOutTime: z.string().trim().min(3).max(16).optional(),
 });
 
 export const GET = withApiErrorHandling(async (req: Request) => {
@@ -60,6 +63,8 @@ export const GET = withApiErrorHandling(async (req: Request) => {
       contactPhone: true,
       contactEmail: true,
       whatsappNumber: true,
+      checkInTime: true,
+      checkOutTime: true,
       updatedAt: true,
     },
   });
@@ -115,6 +120,12 @@ export const PATCH = withApiErrorHandling(async (req: Request) => {
         whatsappNumber: input.whatsappNumber
           ? sanitizePhone(input.whatsappNumber)
           : null,
+        ...(input.checkInTime
+          ? { checkInTime: sanitizePlainText(input.checkInTime, 16) }
+          : {}),
+        ...(input.checkOutTime
+          ? { checkOutTime: sanitizePlainText(input.checkOutTime, 16) }
+          : {}),
       },
       select: {
         id: true,
@@ -122,6 +133,12 @@ export const PATCH = withApiErrorHandling(async (req: Request) => {
         nameEn: true,
         taglineAr: true,
         taglineEn: true,
+        cityAr: true,
+        cityEn: true,
+        countryAr: true,
+        countryEn: true,
+        addressAr: true,
+        addressEn: true,
         logoUrl: true,
         currency: true,
         primaryColor: true,
@@ -129,6 +146,8 @@ export const PATCH = withApiErrorHandling(async (req: Request) => {
         contactPhone: true,
         contactEmail: true,
         whatsappNumber: true,
+        checkInTime: true,
+        checkOutTime: true,
         updatedAt: true,
       },
     });
@@ -152,6 +171,12 @@ export const PATCH = withApiErrorHandling(async (req: Request) => {
 
     return saved;
   });
+
+  try {
+    revalidatePath("/", "layout");
+  } catch {
+    // Safe outside Next request cache
+  }
 
   return NextResponse.json({ ok: true, branding: updated });
 });

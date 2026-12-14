@@ -3,8 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { FileSearch, LogOut, ShieldCheck, Sliders } from "lucide-react";
+import { ExternalLink, FileSearch, LogOut, ShieldCheck, Sliders } from "lucide-react";
 import type { Locale } from "@/lib/i18n/config";
+import { useLiveHotelSettings } from "@/lib/live-config/client";
 import { LocaleSwitcher } from "@/components/public/locale-switcher";
 
 export function AdminHeader({
@@ -26,6 +27,7 @@ export function AdminHeader({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const liveHotel = useLiveHotelSettings();
   const [signingOut, setSigningOut] = useState(false);
 
   async function handleSignOut() {
@@ -42,14 +44,24 @@ export function AdminHeader({
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#121212] text-[#C5A059]">
-              <ShieldCheck className="h-4 w-4" />
-            </span>
+            {liveHotel.logoUrl ? (
+              <img
+                src={liveHotel.logoUrl}
+                alt={locale === "ar" ? liveHotel.nameAr : liveHotel.nameEn}
+                className="h-9 w-9 rounded-xl border border-[#E8E3DC] object-cover"
+              />
+            ) : (
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--brand-primary,#121212)] text-[var(--brand-accent,#C5A059)]">
+                <ShieldCheck className="h-4 w-4" />
+              </span>
+            )}
             <div>
               <h1 className="text-sm font-semibold text-[#121212]">
                 {portalTitle}
               </h1>
-              <p className="text-[11px] text-[#5A5A5A]">{fullName}</p>
+              <p className="text-[11px] text-[#5A5A5A]">
+                {locale === "ar" ? liveHotel.nameAr : liveHotel.nameEn} · {fullName}
+              </p>
             </div>
           </div>
 
@@ -81,6 +93,13 @@ export function AdminHeader({
         </div>
 
         <div className="flex items-center gap-2.5">
+          <Link
+            href="/"
+            className="hidden items-center gap-1.5 rounded-full border border-[#E8E3DC] bg-[#FAF8F5] px-3 py-1.5 text-xs font-medium text-[#121212] hover:border-[#121212] sm:inline-flex"
+          >
+            <span>{locale === "ar" ? "عرض الموقع" : "View Site"}</span>
+            <ExternalLink className="h-3 w-3 text-[var(--brand-accent,#C5A059)]" />
+          </Link>
           <LocaleSwitcher currentLocale={locale} />
           <span className="rounded-full border border-[#C5A059]/40 bg-[#FAF8F5] px-2.5 py-1 text-[11px] font-semibold text-[#121212]">
             {role}
