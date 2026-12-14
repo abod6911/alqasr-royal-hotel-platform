@@ -7,6 +7,7 @@ export const CORE_FEATURE_FLAG_KEYS = [
   "enable_guest_reviews",
   "enable_multilingual_switcher",
   "enable_360_room_tour",
+  "enable_hero_video",
   "maintenance_mode",
 ] as const;
 
@@ -93,6 +94,16 @@ export const FEATURE_FLAG_DEFINITIONS: Record<
     descriptionEn:
       "Allow guests to explore rooms in interactive 360° panoramic view from all angles before opening the full suite page.",
   },
+  enable_hero_video: {
+    key: "enable_hero_video",
+    defaultEnabled: true,
+    labelAr: "فيديو الواجهة الترحيبي (Hero Video)",
+    labelEn: "Hero Welcome Video",
+    descriptionAr:
+      "عرض فيديو ترحيبي تلقائي لصاحب الفندق في أعلى الصفحة الرئيسية عند إدخال رابط فيديو في التخصيص.",
+    descriptionEn:
+      "Display the owner's ambient welcome video in the hero section when configured in customization.",
+  },
   maintenance_mode: {
     key: "maintenance_mode",
     defaultEnabled: false,
@@ -112,6 +123,7 @@ export const DEFAULT_FEATURE_FLAGS: FeatureFlagMap = {
   enable_guest_reviews: true,
   enable_multilingual_switcher: true,
   enable_360_room_tour: true,
+  enable_hero_video: true,
   maintenance_mode: false,
 };
 

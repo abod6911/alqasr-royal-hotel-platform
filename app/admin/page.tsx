@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/prisma";
 import { listFeatureFlagRecords } from "@/lib/feature-flags";
 import { getLocaleFromCookies } from "@/lib/i18n/config";
+import { normalizeCustomization } from "@/lib/public/types";
 import { requireRole } from "@/lib/security";
 import { AdminWorkspace } from "@/components/admin/admin-workspace";
 import type { BrandingSettingsDto } from "@/components/admin/branding-panel";
@@ -23,6 +24,10 @@ export default async function AdminPortalPage() {
           nameEn: true,
           taglineAr: true,
           taglineEn: true,
+          cityAr: true,
+          cityEn: true,
+          addressAr: true,
+          addressEn: true,
           logoUrl: true,
           currency: true,
           primaryColor: true,
@@ -32,6 +37,7 @@ export default async function AdminPortalPage() {
           whatsappNumber: true,
           checkInTime: true,
           checkOutTime: true,
+          directoryInfo: true,
         },
       })
       .catch(() => null),
@@ -60,21 +66,31 @@ export default async function AdminPortalPage() {
     updatedByEmail: r.updatedByEmail,
   }));
 
-  const initialBranding: BrandingSettingsDto = settings ?? {
-    nameAr: "فندق القصر الملكي",
-    nameEn: "Al-Qasr Royal Hotel",
-    taglineAr: "ضيافة سعودية فاخرة وتجربة إقامة ذكية",
-    taglineEn: "Luxury Saudi Hospitality & Smart Stay Experience",
-    logoUrl: null,
-    currency: "SAR",
-    primaryColor: "#0F172A",
-    accentColor: "#C5A059",
-    contactPhone: "+966115550100",
-    contactEmail: "concierge@alqasr-hotel.sa",
-    whatsappNumber: "+966505550100",
-    checkInTime: "15:00",
-    checkOutTime: "12:00",
-  };
+  const initialBranding: BrandingSettingsDto = settings
+    ? {
+        ...settings,
+        customization: normalizeCustomization(settings.directoryInfo),
+      }
+    : {
+        nameAr: "فندق القصر الملكي",
+        nameEn: "Al-Qasr Royal Hotel",
+        taglineAr: "ضيافة سعودية فاخرة وتجربة إقامة ذكية",
+        taglineEn: "Luxury Saudi Hospitality & Smart Stay Experience",
+        cityAr: "الرياض",
+        cityEn: "Riyadh",
+        addressAr: "طريق الملك فهد، حي العليا، الرياض 12214",
+        addressEn: "King Fahd Road, Al Olaya, Riyadh 12214",
+        logoUrl: null,
+        currency: "SAR",
+        primaryColor: "#121212",
+        accentColor: "#C5A059",
+        contactPhone: "+966115550100",
+        contactEmail: "concierge@alqasr-hotel.sa",
+        whatsappNumber: "+966505550100",
+        checkInTime: "15:00",
+        checkOutTime: "12:00",
+        customization: normalizeCustomization(null),
+      };
 
   const initialOwners: HotelOwnerRow[] = owners.map((o) => ({
     id: o.id,

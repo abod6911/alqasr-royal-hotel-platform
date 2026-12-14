@@ -96,6 +96,17 @@ export const PATCH = withApiErrorHandling(async (req: Request) => {
     : undefined;
 
   const updated = await prisma.$transaction(async (tx) => {
+    const existing = await tx.hotelSettings.findUnique({
+      where: { id: "default" },
+      select: { directoryInfo: true },
+    });
+    const prevDir =
+      existing?.directoryInfo &&
+      typeof existing.directoryInfo === "object" &&
+      !Array.isArray(existing.directoryInfo)
+        ? (existing.directoryInfo as Record<string, unknown>)
+        : {};
+
     const saved = await tx.hotelSettings.update({
       where: { id: "default" },
       data: {
@@ -106,6 +117,7 @@ export const PATCH = withApiErrorHandling(async (req: Request) => {
         checkInTime: sanitizePlainText(input.checkInTime, 16),
         checkOutTime: sanitizePlainText(input.checkOutTime, 16),
         directoryInfo: {
+          ...prevDir,
           conciergeExtension: sanitizePlainText(
             input.directoryInfo.conciergeExtension,
             20

@@ -308,7 +308,7 @@ export function Room360QuickModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl overflow-hidden rounded-3xl border border-[#E8E3DC] bg-[#FFFFFF] p-4 shadow-2xl sm:p-6"
+        className="animate-modal-pop w-full max-w-4xl overflow-hidden rounded-3xl border border-[#E8E3DC] bg-[#FFFFFF] p-4 shadow-2xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between gap-4">
@@ -348,7 +348,7 @@ export function Room360QuickModal({
           <Link
             href={detailHref}
             onClick={onClose}
-            className="inline-flex items-center gap-2 rounded-full bg-[var(--brand-primary,#121212)] px-5 py-2.5 text-xs font-medium text-[var(--brand-primary-fg,#FAF8F5)] transition hover:opacity-90"
+            className="btn-brand-primary inline-flex min-h-[42px] items-center gap-2 px-5 py-2.5 text-xs font-medium"
           >
             {isAr ? "فتح تفاصيل الغرفة الكاملة" : "Open Full Suite Details"}
           </Link>

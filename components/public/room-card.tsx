@@ -64,7 +64,7 @@ export function RoomCard({
 
   return (
     <>
-      <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E8E3DC] bg-[#FFFFFF] transition-all duration-300 hover:border-[var(--brand-accent,#C5A059)]/70 hover:shadow-md">
+      <article className="animate-fade-up group flex flex-col overflow-hidden rounded-2xl border border-[#E8E3DC] bg-[#FFFFFF] transition-all duration-300 hover:-translate-y-0.5 hover:border-[var(--brand-accent,#C5A059)]/70 hover:shadow-lg">
         <div className="relative aspect-[16/10] overflow-hidden bg-[#EFECE6]">
           <Link href={detailHref} className="block h-full w-full">
             {coverImage ? (
@@ -96,7 +96,7 @@ export function RoomCard({
             <button
               type="button"
               onClick={() => setOpen360(true)}
-              className="absolute bottom-3 end-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#121212]/78 px-3 py-1.5 text-[11px] font-medium text-white backdrop-blur-md transition hover:bg-[#121212]"
+              className="absolute bottom-3 end-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/25 bg-[#121212]/80 px-3.5 py-1.5 text-[11px] font-medium text-white backdrop-blur-md transition duration-200 hover:scale-105 hover:bg-[#121212] active:scale-95"
             >
               <Compass className="h-3.5 w-3.5 text-[var(--brand-accent,#C5A059)]" />
               <span>{locale === "ar" ? "جولة 360°" : "360° View"}</span>
@@ -141,17 +141,17 @@ export function RoomCard({
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Link
                 href={detailHref}
-                className="rounded-full border border-[#E8E3DC] px-3.5 py-2 text-xs font-medium text-[#121212] transition-colors hover:border-[#121212]"
+                className="btn-brand-outline inline-flex min-h-[40px] items-center px-3.5 py-2 text-xs font-medium"
               >
                 {t.exploreSuite}
               </Link>
               {canReserve ? (
                 <Link
                   href={primaryActionHref}
-                  className="rounded-full bg-[var(--brand-primary,#121212)] px-4 py-2 text-xs font-medium text-[var(--brand-primary-fg,#FAF8F5)] transition-opacity hover:opacity-90"
+                  className="btn-brand-primary inline-flex min-h-[40px] items-center px-4 py-2 text-xs font-medium"
                 >
                   {t.reserveSuite}
                 </Link>

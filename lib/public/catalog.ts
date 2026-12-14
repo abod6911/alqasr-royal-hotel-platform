@@ -4,6 +4,7 @@ import { checkRoomTypeAvailability } from "@/services/booking.service";
 import { resolveRoomImages, resolveRoomPanoramaUrl } from "./room-media";
 import {
   DEFAULT_PUBLIC_HOTEL,
+  normalizeCustomization,
   type PublicHotelSettings,
   type PublicRoomTypeItem,
 } from "./types";
@@ -159,6 +160,7 @@ export const getPublicHotelSettings = cache(
           whatsappNumber: true,
           checkInTime: true,
           checkOutTime: true,
+          directoryInfo: true,
           updatedAt: true,
         },
       });
@@ -171,6 +173,7 @@ export const getPublicHotelSettings = cache(
         primaryColor: row.primaryColor || DEFAULT_PUBLIC_HOTEL.primaryColor,
         accentColor: row.accentColor || DEFAULT_PUBLIC_HOTEL.accentColor,
         whatsappNumber: row.whatsappNumber ?? DEFAULT_PUBLIC_HOTEL.whatsappNumber,
+        customization: normalizeCustomization(row.directoryInfo),
         updatedAt:
           row.updatedAt instanceof Date
             ? row.updatedAt.toISOString()

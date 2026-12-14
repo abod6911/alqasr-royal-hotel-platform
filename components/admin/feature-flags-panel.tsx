@@ -173,10 +173,10 @@ export function FeatureFlagsPanel({
                   type="button"
                   disabled={isBusy}
                   onClick={() => void toggleFlag(rec.key, rec.isEnabled)}
-                  className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 ${
+                  className={`inline-flex min-h-[38px] items-center gap-2 px-4 py-1.5 text-xs font-medium disabled:opacity-50 ${
                     rec.isEnabled
-                      ? "border border-[#E8E3DC] bg-[#FAF8F5] text-[#121212] hover:border-[#121212]"
-                      : "bg-[#121212] text-[#FAF8F5] hover:bg-[#2A2A2A]"
+                      ? "btn-brand-outline"
+                      : "btn-brand-primary"
                   }`}
                 >
                   {rec.isEnabled ? (

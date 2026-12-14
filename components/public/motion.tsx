@@ -4,24 +4,40 @@ import React from "react";
 
 export function EditorialReveal({
   children,
+  delay = 0,
   className = "",
 }: {
   children: React.ReactNode;
   delay?: number;
   className?: string;
 }) {
-  return <div className={`transition-opacity duration-300 ${className}`}>{children}</div>;
+  return (
+    <div
+      className={`animate-fade-up ${className}`}
+      style={delay ? { animationDelay: `${Math.round(delay * 1000)}ms` } : undefined}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function FadeIn({
   children,
+  delay = 0,
   className = "",
 }: {
   children: React.ReactNode;
   delay?: number;
   className?: string;
 }) {
-  return <div className={`transition-opacity duration-300 ${className}`}>{children}</div>;
+  return (
+    <div
+      className={`animate-fade-up ${className}`}
+      style={delay ? { animationDelay: `${Math.round(delay * 1000)}ms` } : undefined}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function StaggerContainer({
@@ -41,5 +57,5 @@ export function StaggerItem({
   children: React.ReactNode;
   className?: string;
 }) {
-  return <div className={className}>{children}</div>;
+  return <div className={`animate-fade-up ${className}`}>{children}</div>;
 }

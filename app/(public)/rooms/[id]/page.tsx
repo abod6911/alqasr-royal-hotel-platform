@@ -22,6 +22,7 @@ import {
   calculateNightsCount,
   computeStayPriceBreakdown,
 } from "@/services/pricing.service";
+import { MobileRoomStickyBar } from "@/components/public/mobile-room-sticky-bar";
 import { RoomDetailMedia } from "@/components/public/room-detail-media";
 import { SiteFooter } from "@/components/public/site-footer";
 import { SiteHeader } from "@/components/public/site-header";
@@ -95,7 +96,7 @@ export default async function RoomDetailPage({
     <div className="flex min-h-screen flex-col bg-[#FAF8F5] text-[#121212]">
       <SiteHeader locale={locale} hotel={hotel} />
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-10 sm:px-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-8 sm:px-8 sm:py-10">
         <div className="mb-6">
           <Link
             href="/rooms"
@@ -232,6 +233,21 @@ export default async function RoomDetailPage({
           </div>
         </div>
       </main>
+
+      <MobileRoomStickyBar
+        roomId={room.id}
+        roomTitle={title}
+        roomSlug={room.slug}
+        panoramaUrl={room.panoramaUrl}
+        nightlyRate={room.basePrice}
+        currency={hotel.currency}
+        checkInDate={checkInDate}
+        checkOutDate={checkOutDate}
+        adults={adults}
+        childrenCount={children}
+        available={room.available && room.fitsOccupancy}
+        locale={locale}
+      />
 
       <SiteFooter locale={locale} hotel={hotel} />
     </div>

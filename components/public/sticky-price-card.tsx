@@ -249,7 +249,7 @@ export function StickyPriceCard({
         ) : available ? (
           <Link
             href={checkoutHref}
-            className="flex w-full items-center justify-center rounded-full bg-[var(--brand-primary,#121212)] px-6 py-3.5 text-sm font-medium text-[var(--brand-primary-fg,#FAF8F5)] transition-opacity hover:opacity-90"
+            className="btn-brand-primary flex min-h-[46px] w-full items-center justify-center px-6 py-3 text-sm font-medium"
           >
             {t.proceedToCheckout}
           </Link>

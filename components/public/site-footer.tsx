@@ -83,6 +83,26 @@ export function SiteFooter({
             >
               {t.footerStaffAccess}
             </Link>
+            {hotel.customization?.mapsUrl ? (
+              <a
+                href={hotel.customization.mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#5A5A5A] underline-offset-4 hover:text-[#121212] hover:underline"
+              >
+                {locale === "ar" ? "الخريطة" : "Map"}
+              </a>
+            ) : null}
+            {hotel.customization?.instagramUrl ? (
+              <a
+                href={hotel.customization.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[#5A5A5A] underline-offset-4 hover:text-[#121212] hover:underline"
+              >
+                Instagram
+              </a>
+            ) : null}
           </div>
         </div>
       </div>

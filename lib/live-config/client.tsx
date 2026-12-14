@@ -19,7 +19,7 @@ import {
   DEFAULT_PUBLIC_HOTEL,
   type PublicHotelSettings,
 } from "@/lib/public/types";
-import { computeContrastForeground } from "./theme";
+import { computeContrastForeground, resolveButtonRadiusCss } from "./theme";
 
 const CHANNEL_NAME = "alqasr_live_config_v1";
 const STORAGE_KEY = "alqasr_live_config_ping_v1";
@@ -30,9 +30,13 @@ function applyThemeCssVariables(hotel: PublicHotelSettings) {
   const primary = hotel.primaryColor || "#121212";
   const accent = hotel.accentColor || "#C5A059";
   const fg = computeContrastForeground(primary);
+  const radius = resolveButtonRadiusCss(hotel.customization?.buttonRadius);
+  const anim = hotel.customization?.animationStyle ?? "expressive";
   root.style.setProperty("--brand-primary", primary);
   root.style.setProperty("--brand-accent", accent);
   root.style.setProperty("--brand-primary-fg", fg);
+  root.style.setProperty("--brand-radius", radius);
+  root.setAttribute("data-anim", anim);
 }
 
 interface LiveSiteConfigContextValue {
@@ -63,6 +67,13 @@ function buildSignature(hotel: PublicHotelSettings, flags: FeatureFlagMap): stri
     contactPhone: hotel.contactPhone,
     contactEmail: hotel.contactEmail,
     whatsappNumber: hotel.whatsappNumber,
+    checkInTime: hotel.checkInTime,
+    checkOutTime: hotel.checkOutTime,
+    cityAr: hotel.cityAr,
+    cityEn: hotel.cityEn,
+    addressAr: hotel.addressAr,
+    addressEn: hotel.addressEn,
+    customization: hotel.customization,
     flags,
   });
 }

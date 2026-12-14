@@ -9,7 +9,10 @@ import { getAllFeatureFlags } from "@/lib/feature-flags";
 import { FeatureFlagsProvider } from "@/lib/feature-flags/client";
 import { getDirection, getLocaleFromCookies } from "@/lib/i18n/config";
 import { LiveSiteConfigProvider } from "@/lib/live-config/client";
-import { computeContrastForeground } from "@/lib/live-config/theme";
+import {
+  computeContrastForeground,
+  resolveButtonRadiusCss,
+} from "@/lib/live-config/theme";
 import { getPublicHotelSettings } from "@/lib/public/catalog";
 import "./globals.css";
 
@@ -55,17 +58,21 @@ export default async function RootLayout({
   const brandPrimary = hotel.primaryColor || "#121212";
   const brandAccent = hotel.accentColor || "#C5A059";
   const brandFg = computeContrastForeground(brandPrimary);
+  const brandRadius = resolveButtonRadiusCss(hotel.customization?.buttonRadius);
+  const animStyle = hotel.customization?.animationStyle ?? "expressive";
 
   const rootStyle = {
     "--brand-primary": brandPrimary,
     "--brand-accent": brandAccent,
     "--brand-primary-fg": brandFg,
+    "--brand-radius": brandRadius,
   } as CSSProperties;
 
   return (
     <html
       lang={locale}
       dir={dir}
+      data-anim={animStyle}
       style={rootStyle}
       className={`${arabicFont.variable} ${latinFont.variable} ${editorialSerif.variable}`}
     >

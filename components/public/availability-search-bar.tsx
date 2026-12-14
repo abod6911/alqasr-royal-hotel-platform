@@ -59,10 +59,10 @@ export function AvailabilitySearchBar({
     <form
       onSubmit={handleSubmit}
       className={`rounded-2xl border border-[#E8E3DC] bg-[#FFFFFF] ${
-        variant === "hero" ? "p-4 shadow-xl shadow-black/5 sm:p-5" : "p-4 shadow-sm"
+        variant === "hero" ? "p-3.5 shadow-xl shadow-black/5 sm:p-5" : "p-4 shadow-sm"
       }`}
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 lg:items-end">
         <label className="block space-y-1.5">
           <span className="flex items-center gap-1.5 text-xs font-medium text-[#5A5A5A]">
             <Calendar className="h-3.5 w-3.5 text-[#C5A059]" />
@@ -143,7 +143,7 @@ export function AvailabilitySearchBar({
 
         <button
           type="submit"
-          className="inline-flex h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-primary,#121212)] px-5 text-sm font-medium text-[var(--brand-primary-fg,#FAF8F5)] transition-opacity hover:opacity-90"
+          className="btn-brand-primary col-span-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium lg:col-span-1"
         >
           <Search className="h-4 w-4 text-[var(--brand-accent,#C5A059)]" />
           <span>{t.searchSubmit}</span>

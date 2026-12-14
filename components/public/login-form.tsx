@@ -145,7 +145,7 @@ export function LoginForm({
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--brand-primary,#121212)] px-5 py-2.5 text-sm font-medium text-[var(--brand-primary-fg,#FAF8F5)] transition-opacity hover:opacity-90 disabled:opacity-50"
+          className="btn-brand-primary inline-flex min-h-[44px] w-full items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium disabled:opacity-50"
         >
           <LockKeyhole className="h-4 w-4 text-[var(--brand-accent,#C5A059)]" />
           <span>{loading ? labels.signingInButton : labels.signInButton}</span>
