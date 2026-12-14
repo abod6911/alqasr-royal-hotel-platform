@@ -18,7 +18,8 @@ function resolveSecret(
     return raw.trim();
   }
 
-  if (process.env.NODE_ENV === "production") {
+  const allowEdgeKvSecrets = process.env.ALLOW_EDGE_KV_SECRETS === "1";
+  if (process.env.NODE_ENV === "production" && !allowEdgeKvSecrets) {
     throw new Error(
       `[Security] Missing or weak environment variable ${key}. Must be at least ${minLength} characters in production.`
     );

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { extractHotelsFromDirectory } from "@/lib/admin/hotels-registry";
+import { prisma } from "@/lib/db/prisma";
 import { getAllFeatureFlags } from "@/lib/feature-flags";
 import {
   computeContrastForeground,
@@ -24,25 +26,80 @@ export async function OPTIONS() {
 }
 
 export const GET = withApiErrorHandling(async (req: Request) => {
-  const origin = new URL(req.url).origin;
-  const [hotel, flags, { rooms }] = await Promise.all([
+  const url = new URL(req.url);
+  const origin = url.origin;
+  const hotelSlug = url.searchParams.get("hotel")?.trim().toLowerCase();
+
+  const [baseHotel, flags, { rooms }, rawSettings] = await Promise.all([
     getPublicHotelSettings(),
     getAllFeatureFlags(),
     getPublicRoomTypesWithAvailability(),
+    hotelSlug
+      ? prisma.hotelSettings.findUnique({
+          where: { id: "default" },
+          select: {
+            nameAr: true,
+            nameEn: true,
+            taglineAr: true,
+            taglineEn: true,
+            cityAr: true,
+            cityEn: true,
+            currency: true,
+            primaryColor: true,
+            accentColor: true,
+            logoUrl: true,
+            contactPhone: true,
+            contactEmail: true,
+            directoryInfo: true,
+          },
+        })
+      : Promise.resolve(null),
   ]);
+
+  let resolvedHotel = baseHotel;
+  if (hotelSlug && rawSettings) {
+    const registry = extractHotelsFromDirectory(rawSettings.directoryInfo, rawSettings);
+    const matched = registry.find(
+      (h) => h.slug === hotelSlug && h.status === "ACTIVE"
+    );
+    if (matched) {
+      resolvedHotel = {
+        ...baseHotel,
+        nameAr: matched.nameAr,
+        nameEn: matched.nameEn,
+        taglineAr: matched.taglineAr,
+        taglineEn: matched.taglineEn,
+        cityAr: matched.cityAr,
+        cityEn: matched.cityEn,
+        currency: matched.currency,
+        primaryColor: matched.primaryColor,
+        accentColor: matched.accentColor,
+        logoUrl: matched.logoUrl,
+        contactPhone: matched.contactPhone,
+        contactEmail: matched.contactEmail,
+        customization: {
+          ...baseHotel.customization,
+          heroVideoUrl: matched.heroVideoUrl ?? baseHotel.customization.heroVideoUrl,
+          heroVideoEnabled: matched.heroVideoEnabled,
+        },
+      };
+    }
+  }
 
   return NextResponse.json(
     {
       ok: true,
       generatedAt: new Date().toISOString(),
-      hotel,
+      hotel: resolvedHotel,
       flags,
       themeTokens: {
-        "--brand-primary": hotel.primaryColor,
-        "--brand-accent": hotel.accentColor,
-        "--brand-primary-fg": computeContrastForeground(hotel.primaryColor),
-        "--brand-radius": resolveButtonRadiusCss(hotel.customization.buttonRadius),
-        animationStyle: hotel.customization.animationStyle,
+        "--brand-primary": resolvedHotel.primaryColor,
+        "--brand-accent": resolvedHotel.accentColor,
+        "--brand-primary-fg": computeContrastForeground(resolvedHotel.primaryColor),
+        "--brand-radius": resolveButtonRadiusCss(
+          resolvedHotel.customization.buttonRadius
+        ),
+        animationStyle: resolvedHotel.customization.animationStyle,
       },
       rooms: rooms.map((r) => ({
         id: r.id,

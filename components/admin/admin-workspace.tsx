@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { Code2, Palette, Sliders, Users } from "lucide-react";
+import { Building2, Code2, Lock, Palette, Sliders, Users } from "lucide-react";
+import type { ManagedHotelRecord } from "@/lib/admin/hotels-registry";
 import type { Locale } from "@/lib/i18n/config";
 import {
   BrandingPanel,
@@ -16,24 +17,42 @@ import {
   HotelOwnersPanel,
   type HotelOwnerRow,
 } from "./hotel-owners-panel";
+import { HotelsRegistryPanel } from "./hotels-registry-panel";
+
+export interface PortfolioStatsDto {
+  totalHotels: number;
+  activeHotels: number;
+  ownersCount: number;
+  roomsCount: number;
+  bookingsCount: number;
+}
 
 export function AdminWorkspace({
   initialRecords,
   initialBranding,
   initialOwners,
+  initialHotels,
+  portfolioStats,
   locale,
 }: {
   initialRecords: AdminFeatureFlagItem[];
   initialBranding: BrandingSettingsDto;
   initialOwners: HotelOwnerRow[];
+  initialHotels: ManagedHotelRecord[];
+  portfolioStats: PortfolioStatsDto;
   locale: Locale;
 }) {
   const isAr = locale === "ar";
   const [tab, setTab] = useState<
-    "customization" | "flags" | "integration" | "owners"
-  >("customization");
+    "hotels" | "customization" | "flags" | "integration" | "owners"
+  >("hotels");
 
   const tabs = [
+    {
+      id: "hotels" as const,
+      label: isAr ? "إدارة جميع الفنادق" : "All Hotels Portfolio",
+      icon: Building2,
+    },
     {
       id: "customization" as const,
       label: isAr ? "التخصيص والفيديو والمظهر" : "Branding, Video & Style",
@@ -51,13 +70,65 @@ export function AdminWorkspace({
     },
     {
       id: "owners" as const,
-      label: isAr ? "ملاك الفنادق" : "Hotel Owners",
+      label: isAr ? "حسابات الملاك" : "Owner Logins",
       icon: Users,
     },
   ];
 
   return (
     <div className="space-y-6">
+      {/* Private Project Owner Executive Portfolio Bar */}
+      <div className="overflow-hidden rounded-3xl border border-[#E8E3DC] bg-[#121212] p-5 text-[#FAF8F5] shadow-md sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C5A059]">
+              <Lock className="h-3 w-3" />
+              {isAr ? "لوحة مالك المشروع الخاصة" : "Private Project Owner Console"}
+            </p>
+            <h2 className="font-editorial mt-1 text-xl font-semibold sm:text-2xl">
+              {isAr
+                ? "التحكم الكامل بجميع الفنادق والتخصيص والربط"
+                : "Master Multi-Hotel Control & Customization"}
+            </h2>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {[
+            {
+              label: isAr ? "إجمالي الفنادق" : "Total Hotels",
+              value: portfolioStats.totalHotels,
+            },
+            {
+              label: isAr ? "فنادق نشطة" : "Active Hotels",
+              value: portfolioStats.activeHotels,
+            },
+            {
+              label: isAr ? "ملاك الفنادق" : "Hotel Owners",
+              value: portfolioStats.ownersCount,
+            },
+            {
+              label: isAr ? "إجمالي الغرف" : "Total Rooms",
+              value: portfolioStats.roomsCount,
+            },
+            {
+              label: isAr ? "إجمالي الحجوزات" : "Total Bookings",
+              value: portfolioStats.bookingsCount,
+            },
+          ].map((stat) => (
+            <div
+              key={stat.label}
+              className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
+            >
+              <p className="text-[11px] text-[#FAF8F5]/70">{stat.label}</p>
+              <p className="mt-1 text-xl font-semibold tabular-nums text-[#C5A059]">
+                {stat.value}
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="flex gap-2 overflow-x-auto rounded-2xl border border-[#E8E3DC] bg-[#FFFFFF] p-2">
         {tabs.map((item) => {
           const Icon = item.icon;
@@ -80,6 +151,9 @@ export function AdminWorkspace({
         })}
       </div>
 
+      {tab === "hotels" ? (
+        <HotelsRegistryPanel initialHotels={initialHotels} locale={locale} />
+      ) : null}
       {tab === "customization" ? (
         <BrandingPanel initialBranding={initialBranding} locale={locale} />
       ) : null}

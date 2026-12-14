@@ -1,3 +1,4 @@
+import { extractHotelsFromDirectory } from "@/lib/admin/hotels-registry";
 import { prisma } from "@/lib/db/prisma";
 import { listFeatureFlagRecords } from "@/lib/feature-flags";
 import { getLocaleFromCookies } from "@/lib/i18n/config";
@@ -13,50 +14,29 @@ export const dynamic = "force-dynamic";
 export default async function AdminPortalPage() {
   await requireRole(["PLATFORM_OWNER"]);
 
-  const [locale, flagRecords, settings, owners] = await Promise.all([
-    getLocaleFromCookies(),
-    listFeatureFlagRecords(),
-    prisma.hotelSettings
-      .findUnique({
-        where: { id: "default" },
-        select: {
-          nameAr: true,
-          nameEn: true,
-          taglineAr: true,
-          taglineEn: true,
-          cityAr: true,
-          cityEn: true,
-          addressAr: true,
-          addressEn: true,
-          logoUrl: true,
-          currency: true,
-          primaryColor: true,
-          accentColor: true,
-          contactPhone: true,
-          contactEmail: true,
-          whatsappNumber: true,
-          checkInTime: true,
-          checkOutTime: true,
-          directoryInfo: true,
-        },
-      })
-      .catch(() => null),
-    prisma.user
-      .findMany({
-        where: { role: "HOTEL_OWNER" },
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          fullName: true,
-          email: true,
-          phone: true,
-          isActive: true,
-          lastLoginAt: true,
-          createdAt: true,
-        },
-      })
-      .catch(() => []),
-  ]);
+  const [locale, flagRecords, settings, owners, roomsCount, bookingsCount] =
+    await Promise.all([
+      getLocaleFromCookies(),
+      listFeatureFlagRecords(),
+      prisma.hotelSettings.findUnique({ where: { id: "default" } }).catch(() => null),
+      prisma.user
+        .findMany({
+          where: { role: "HOTEL_OWNER" },
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            fullName: true,
+            email: true,
+            phone: true,
+            isActive: true,
+            lastLoginAt: true,
+            createdAt: true,
+          },
+        })
+        .catch(() => []),
+      prisma.room.count().catch(() => 0),
+      prisma.booking.count().catch(() => 0),
+    ]);
 
   const initialRecords: AdminFeatureFlagItem[] = flagRecords.map((r) => ({
     key: r.key,
@@ -68,7 +48,23 @@ export default async function AdminPortalPage() {
 
   const initialBranding: BrandingSettingsDto = settings
     ? {
-        ...settings,
+        nameAr: settings.nameAr,
+        nameEn: settings.nameEn,
+        taglineAr: settings.taglineAr,
+        taglineEn: settings.taglineEn,
+        cityAr: settings.cityAr,
+        cityEn: settings.cityEn,
+        addressAr: settings.addressAr,
+        addressEn: settings.addressEn,
+        logoUrl: settings.logoUrl,
+        currency: settings.currency,
+        primaryColor: settings.primaryColor,
+        accentColor: settings.accentColor,
+        contactPhone: settings.contactPhone,
+        contactEmail: settings.contactEmail,
+        whatsappNumber: settings.whatsappNumber,
+        checkInTime: settings.checkInTime,
+        checkOutTime: settings.checkOutTime,
         customization: normalizeCustomization(settings.directoryInfo),
       }
     : {
@@ -102,11 +98,24 @@ export default async function AdminPortalPage() {
     createdAt: o.createdAt.toISOString(),
   }));
 
+  const initialHotels = extractHotelsFromDirectory(
+    settings?.directoryInfo,
+    settings ?? undefined
+  );
+
   return (
     <AdminWorkspace
       initialRecords={initialRecords}
       initialBranding={initialBranding}
       initialOwners={initialOwners}
+      initialHotels={initialHotels}
+      portfolioStats={{
+        totalHotels: initialHotels.length,
+        activeHotels: initialHotels.filter((h) => h.status === "ACTIVE").length,
+        ownersCount: initialOwners.length,
+        roomsCount,
+        bookingsCount,
+      }}
       locale={locale}
     />
   );

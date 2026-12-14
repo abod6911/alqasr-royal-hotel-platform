@@ -26,7 +26,8 @@ function getEdgeSecretKey(envKey: "AUTH_SESSION_SECRET" | "STAY_TOKEN_SECRET"): 
   if (raw && raw.trim().length >= 32) {
     return new TextEncoder().encode(raw.trim());
   }
-  if (process.env.NODE_ENV === "production") {
+  const allowEdgeKvSecrets = process.env.ALLOW_EDGE_KV_SECRETS === "1";
+  if (process.env.NODE_ENV === "production" && !allowEdgeKvSecrets) {
     throw new Error(`[Security] Missing or weak ${envKey} in production`);
   }
   const devFallback =

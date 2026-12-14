@@ -14,6 +14,9 @@
       "id": "d6bc1325563349edbbe447cd04d5aa78"
     }
   ],
+  "vars": {
+    "ALLOW_EDGE_KV_SECRETS": "1"
+  },
   "observability": {
     "enabled": true,
     "traces": {

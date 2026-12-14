@@ -1004,6 +1004,12 @@ function normalizeCreateData(data: Record<string, unknown>): Record<string, unkn
     createdAt: now,
     updatedAt: now,
   };
+  if ("passwordHash" in data || "role" in data) {
+    out.sessionVersion =
+      typeof data.sessionVersion === "number" ? data.sessionVersion : 1;
+    out.isActive =
+      typeof data.isActive === "boolean" ? data.isActive : true;
+  }
   for (const [k, v] of Object.entries(data)) {
     if (k === "actorUser" && v && typeof v === "object" && "connect" in v) {
       const connectObj = (v as { connect?: { id?: string } }).connect;

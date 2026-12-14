@@ -92,6 +92,7 @@ export const POST = withApiErrorHandling(async (req: Request) => {
         passwordHash,
         role: "HOTEL_OWNER",
         isActive: true,
+        sessionVersion: 1,
       },
       select: {
         id: true,
