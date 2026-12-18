@@ -1,0 +1,181 @@
+import type { LanguageCode, LocalizedText } from "../types/hotel";
+
+export const SUPPORTED_LANGUAGES: Array<{
+  code: LanguageCode;
+  label: string;
+  nativeLabel: string;
+  dir: "rtl" | "ltr";
+}> = [
+  { code: "ar", label: "Arabic", nativeLabel: "العربية", dir: "rtl" },
+  { code: "en", label: "English", nativeLabel: "English", dir: "ltr" },
+  { code: "fr", label: "French", nativeLabel: "Français", dir: "ltr" },
+  { code: "tr", label: "Turkish", nativeLabel: "Türkçe", dir: "ltr" },
+];
+
+export function pickLocalized(
+  text: LocalizedText | undefined,
+  lang: LanguageCode
+): string {
+  if (!text) return "";
+  return text[lang] || text.en || text.ar || "";
+}
+
+type TranslationDictionary = Record<
+  string,
+  { ar: string; en: string; fr?: string; tr?: string }
+>;
+
+export const UI_TRANSLATIONS: TranslationDictionary = {
+  // Navigation & Common
+  "nav.home": { ar: "الرئيسية", en: "Home", fr: "Accueil", tr: "Ana Sayfa" },
+  "nav.dining": { ar: "المطعم والبوفيه", en: "Dining & Buffet", fr: "Restauration", tr: "Restoran" },
+  "nav.requests": { ar: "الطلبات", en: "Requests", fr: "Services", tr: "Talepler" },
+  "nav.concierge": { ar: "الكونسيرج", en: "Concierge", fr: "Conciergerie", tr: "Konsiyerj" },
+  "common.room": { ar: "غرفة", en: "Room", fr: "Chambre", tr: "Oda" },
+  "common.copy": { ar: "نسخ", en: "Copy", fr: "Copier", tr: "Kopyala" },
+  "common.copied": { ar: "تم النسخ", en: "Copied", fr: "Copié", tr: "Kopyalandı" },
+  "common.close": { ar: "إغلاق", en: "Close", fr: "Fermer", tr: "Kapat" },
+  "common.cancel": { ar: "إلغاء", en: "Cancel", fr: "Annuler", tr: "İptal" },
+  "common.confirm": { ar: "تأكيد", en: "Confirm", fr: "Confirmer", tr: "Onayla" },
+  "common.save": { ar: "حفظ التغييرات", en: "Save Changes", fr: "Enregistrer", tr: "Kaydet" },
+  "common.delete": { ar: "حذف", en: "Delete", fr: "Supprimer", tr: "Sil" },
+  "common.search": { ar: "ابحث هنا...", en: "Search...", fr: "Rechercher...", tr: "Ara..." },
+  "common.free": { ar: "مجاني", en: "Complimentary", fr: "Offert", tr: "Ücretsiz" },
+  "common.justNow": { ar: "الآن", en: "Just now", fr: "À l'instant", tr: "Az önce" },
+  "common.total": { ar: "الإجمالي", en: "Total", fr: "Total", tr: "Toplam" },
+  "common.guests": { ar: "أشخاص", en: "guests", fr: "personnes", tr: "kişi" },
+  "common.care": { ar: "صيانة", en: "Care", fr: "Entretien", tr: "Bakım" },
+
+  // Departments
+  "dept.kitchen": { ar: "المطبخ والبوفيه", en: "Kitchen & Buffet", fr: "Cuisine & Buffet", tr: "Mutfak ve Büfe" },
+  "dept.housekeeping": { ar: "التدبير المنزلي", en: "Housekeeping", fr: "Service d'étage", tr: "Kat Hizmetleri" },
+  "dept.maintenance": { ar: "الصيانة", en: "Maintenance", fr: "Maintenance", tr: "Teknik Servis" },
+  "dept.reception": { ar: "الاستقبال", en: "Reception", fr: "Réception", tr: "Resepsiyon" },
+
+  // Guest Portal Wi-Fi (Honest tools only)
+  "guest.wifiTitle": { ar: "اتصال Wi-Fi", en: "Wi-Fi Access", fr: "Accès Wi-Fi", tr: "Wi-Fi Bağlantısı" },
+  "guest.wifiPassword": { ar: "كلمة المرور", en: "Password", fr: "Mot de passe", tr: "Şifre" },
+  "guest.showWifiQr": { ar: "رمز QR", en: "QR Code", fr: "Code QR", tr: "QR Kod" },
+  "guest.hideWifiQr": { ar: "إخفاء", en: "Hide", fr: "Masquer", tr: "Gizle" },
+  "guest.scanToConnect": { ar: "وجّه الكاميرا نحو الرمز للانضمام فوراً", en: "Point your camera at the code to join instantly", fr: "Scannez le code avec votre appareil photo", tr: "Anında bağlanmak için kameranızı tutun" },
+  "guest.wifiIosProfile": { ar: "ملف iPhone", en: "iOS Profile", fr: "Profil iOS", tr: "iOS Profili" },
+  "guest.wifiHonestNote": { ar: "لأسباب أمنية لا تسمح المتصفحات بالربط التلقائي؛ استخدم QR أو ملف iPhone أو انسخ الكلمة.", en: "Browsers restrict silent Wi-Fi switching; scan QR, install iOS profile, or copy password.", fr: "Les navigateurs bloquent la connexion silencieuse : utilisez le QR, le profil iOS ou copiez le mot de passe.", tr: "Tarayıcılar otomatik Wi-Fi değişimini engeller; QR kodu tarayın, iOS profili indirin veya şifreyi kopyalayın." },
+
+  // Time-Aware Hero
+  "hero.morningBadge": { ar: "صباح الخير • الإفطار", en: "Good Morning • Breakfast", fr: "Bonjour • Petit-déjeuner", tr: "Günaydın • Kahvaltı" },
+  "hero.breakfastEndsIn": { ar: "ينتهي البوفيه خلال", en: "Buffet closes in", fr: "Fin du buffet dans", tr: "Büfe kapanışına" },
+  "hero.orderCoffee": { ar: "طلب إفطار أو قهوة", en: "Order Breakfast or Coffee", fr: "Commander petit-déjeuner", tr: "Kahvaltı ve kahve sipariş et" },
+  "hero.checkoutBadge": { ar: "ما قبل المغادرة", en: "Pre-Checkout", fr: "Avant le départ", tr: "Çıkış öncesi" },
+  "hero.needExtraTime": { ar: "هل ترغب بوقت إضافي؟", en: "Would you like extra time?", fr: "Souhaitez-vous prolonger ?", tr: "Ekstra zamana ihtiyacınız var mı?" },
+  "hero.requestLateCheckout": { ar: "تمديد المغادرة", en: "Late Checkout", fr: "Départ tardif", tr: "Geç çıkış" },
+  "hero.eveningBadge": { ar: "مساء الخير • العشاء", en: "Good Evening • Dinner", fr: "Bonsoir • Dîner", tr: "İyi akşamlar • Akşam yemeği" },
+  "hero.eveningTitle": { ar: "اختيارات الشيف للعشاء", en: "Chef's evening selections", fr: "Sélections du chef", tr: "Şefin akşam seçkisi" },
+  "hero.browseDinner": { ar: "تصفح القائمة", en: "Browse Menu", fr: "Voir la carte", tr: "Menüyü incele" },
+  "hero.nightBadge": { ar: "إقامة هانئة", en: "Quiet Luxury Stay", fr: "Séjour paisible", tr: "Huzurlu konaklama" },
+  "hero.nightTitle": { ar: "كل خدمات غرفتك بين يديك", en: "Every suite service, right here", fr: "Vos services à portée de main", tr: "Tüm oda hizmetleri elinizin altında" },
+
+  // Live Tracker
+  "tracker.title": { ar: "متابعة الطلبات", en: "Live Tracker", fr: "Suivi en direct", tr: "Canlı takip" },
+  "tracker.empty": { ar: "لا توجد طلبات حالياً.", en: "No active requests yet.", fr: "Aucune demande en cours.", tr: "Henüz aktif talep yok." },
+  "tracker.received": { ar: "تم الاستلام", en: "Received", fr: "Reçu", tr: "Alındı" },
+  "tracker.in_progress": { ar: "قيد التجهيز", en: "Preparing", fr: "En préparation", tr: "Hazırlanıyor" },
+  "tracker.on_the_way": { ar: "في الطريق", en: "On the way", fr: "En route", tr: "Yolda" },
+  "tracker.completed": { ar: "مكتمل", en: "Delivered", fr: "Livré", tr: "Tamamlandı" },
+  "tracker.approved": { ar: "تمت الموافقة", en: "Approved", fr: "Approuvé", tr: "Onaylandı" },
+  "tracker.declined": { ar: "معتذر عنه", en: "Declined", fr: "Refusé", tr: "Reddedildi" },
+
+  // Quick Requests, DND & Maintenance
+  "requests.dndTitle": { ar: "عدم الإزعاج (DND)", en: "Do Not Disturb", fr: "Ne pas déranger", tr: "Rahatsız etmeyin" },
+  "requests.dndOnToast": { ar: "تم تفعيل عدم الإزعاج", en: "Do Not Disturb enabled", fr: "Mode Ne pas déranger activé", tr: "Rahatsız etmeyin açıldı" },
+  "requests.dndOffToast": { ar: "تم إيقاف عدم الإزعاج", en: "Do Not Disturb disabled", fr: "Mode Ne pas déranger désactivé", tr: "Rahatsız etmeyin kapatıldı" },
+  "requests.quickTitle": { ar: "طلبات سريعة", en: "Quick Requests", fr: "Demandes rapides", tr: "Hızlı talepler" },
+  "requests.maintTitle": { ar: "بلاغ صيانة", en: "Maintenance Ticket", fr: "Signaler une panne", tr: "Teknik arıza bildir" },
+  "requests.maintPlaceholder": { ar: "صف المشكلة باختصار...", en: "Describe the issue briefly...", fr: "Décrivez brièvement le souci...", tr: "Sorunu kısaca açıklayın..." },
+  "requests.maintSubmit": { ar: "إرسال البلاغ", en: "Submit Ticket", fr: "Envoyer", tr: "Gönder" },
+  "requests.attachPhoto": { ar: "إرفاق صورة", en: "Attach Photo", fr: "Joindre photo", tr: "Fotoğraf ekle" },
+  "requests.sentTo": { ar: "تم الإرسال إلى", en: "Sent to", fr: "Envoyé à", tr: "İletildi:" },
+
+  // Dining, Buffet & Cart
+  "dining.addToCart": { ar: "أضف", en: "Add", fr: "Ajouter", tr: "Ekle" },
+  "dining.outOfStock": { ar: "نفذ من المخزون", en: "Out of stock", fr: "Rupture de stock", tr: "Tükendi" },
+  "dining.buffetPaused": { ar: "البوفيه مغلق حالياً", en: "Buffet currently paused", fr: "Buffet momentanément fermé", tr: "Büfe şu an kapalı" },
+  "dining.viewCart": { ar: "السلة", en: "View Cart", fr: "Panier", tr: "Sepeti gör" },
+  "dining.reviewOrder": { ar: "مراجعة الطلب", en: "Review Order", fr: "Vérifier la commande", tr: "Siparişi onayla" },
+  "dining.placeOrder": { ar: "تأكيد وإرسال الطلب", en: "Send Order to Room", fr: "Confirmer la commande", tr: "Siparişi gönder" },
+  "dining.itemNotePlaceholder": { ar: "ملاحظة (مثال: بدون ثلج)", en: "Note (e.g. No ice)", fr: "Note (ex: sans glaçons)", tr: "Not (örn: buzsuz)" },
+  "dining.fakeOrderWarning": { ar: "تنبيه مهم: الطلبات الوهمية أو غير الجادة سيُحاسب عليها وتُقيّد تكلفتها على فاتورة الغرفة.", en: "Important: Fake or prank orders are billed directly to your room account and may incur penalties.", fr: "Important : toute commande fictive ou abusive sera facturée à votre chambre.", tr: "Önemli: Gerçek dışı veya asılsız siparişlerin ücreti oda hesabınıza yansıtılır." },
+  "dining.fakeOrderAck": { ar: "أؤكد أن طلبي جاد وأتحمل تكلفته", en: "I confirm this is a genuine order", fr: "Je confirme cette commande réelle", tr: "Bu siparişin gerçek olduğunu onaylıyorum" },
+  "dining.orderSent": { ar: "وصل طلبك إلى المطبخ والبوفيه", en: "Order sent to Kitchen & Buffet", fr: "Commande transmise en cuisine", tr: "Sipariş mutfağa iletildi" },
+  "dining.buffetTable": { ar: "طاولة في البوفيه", en: "Buffet Table", fr: "Table au buffet", tr: "Büfe masası" },
+  "dining.buffetRoom": { ar: "توصيل للغرفة", en: "In-Room Tray", fr: "Plateau en chambre", tr: "Odaya servis" },
+  "dining.buffetTitle": { ar: "حجز البوفيه والإفطار", en: "Breakfast & Buffet Booking", fr: "Réservation petit-déjeuner", tr: "Kahvaltı ve büfe seçimi" },
+  "dining.addBuffetToCart": { ar: "أضف البوفيه للسلة", en: "Add Buffet to Cart", fr: "Ajouter au panier", tr: "Büfeyi sepete ekle" },
+
+  // Upsells
+  "upsells.title": { ar: "تمديد الإقامة والخدمات", en: "Extensions & Services", fr: "Extensions et services", tr: "Uzatma ve hizmetler" },
+  "upsells.requestBtn": { ar: "طلب", en: "Request", fr: "Demander", tr: "Talep et" },
+
+  // Concierge, Prayer & Qibla
+  "concierge.breakfast": { ar: "الإفطار والبوفيه", en: "Breakfast & Buffet", fr: "Petit-déjeuner & Buffet", tr: "Kahvaltı & Büfe" },
+  "concierge.events": { ar: "فعاليات الفندق", en: "Hotel Events", fr: "Événements", tr: "Etkinlikler" },
+  "concierge.reserve": { ar: "حجز مقعد", en: "Reserve", fr: "Réserver", tr: "Yer ayırt" },
+  "concierge.booked": { ar: "محجوز", en: "Booked", fr: "Réservé", tr: "Rezerve" },
+  "concierge.faq": { ar: "الأسئلة الشائعة", en: "FAQ", fr: "Questions fréquentes", tr: "Sıkça sorulanlar" },
+  "concierge.prayerQibla": { ar: "الصلاة واتجاه القبلة", en: "Prayer Times & Qibla", fr: "Prières & Qibla", tr: "Namaz & Kıble" },
+  "concierge.cityGuide": { ar: "دليل المدينة", en: "City Guide", fr: "Guide de la ville", tr: "Şehir rehberi" },
+  "concierge.featuredPartner": { ar: "شريك مميز", en: "Partner", fr: "Partenaire", tr: "Partner" },
+  "concierge.directions": { ar: "الاتجاهات", en: "Directions", fr: "Itinéraire", tr: "Yol tarifi" },
+  "concierge.bookRide": { ar: "سيارة", en: "Ride", fr: "Trajet", tr: "Araç" },
+  "concierge.googleVisit": { ar: "صفحة الفندق على Google", en: "Visit Hotel on Google", fr: "Voir l'hôtel sur Google", tr: "Google'da oteli gör" },
+
+  "prayer.fajr": { ar: "الفجر", en: "Fajr", fr: "Fajr", tr: "İmsak" },
+  "prayer.dhuhr": { ar: "الظهر", en: "Dhuhr", fr: "Dhuhr", tr: "Öğle" },
+  "prayer.asr": { ar: "العصر", en: "Asr", fr: "Asr", tr: "İkindi" },
+  "prayer.maghrib": { ar: "المغرب", en: "Maghrib", fr: "Maghrib", tr: "Akşam" },
+  "prayer.isha": { ar: "العشاء", en: "Isha", fr: "Isha", tr: "Yatsı" },
+  "prayer.nextPrayer": { ar: "الصلاة القادمة", en: "Next", fr: "Prochaine", tr: "Sonraki" },
+  "prayer.useGps": { ar: "موقعي", en: "My GPS", fr: "Mon GPS", tr: "Konumum" },
+  "prayer.gpsActive": { ar: "GPS نشط", en: "GPS Active", fr: "GPS actif", tr: "GPS aktif" },
+  "prayer.enableCompass": { ar: "البوصلة", en: "Compass", fr: "Boussole", tr: "Pusula" },
+  "prayer.liveSensor": { ar: "الحساس يعمل", en: "Live", fr: "Actif", tr: "Canlı" },
+  "prayer.sourceLive": { ar: "مباشر (أم القرى)", en: "Live API", fr: "API en direct", tr: "Canlı API" },
+  "prayer.sourceAstro": { ar: "حساب فلكي دقيق", en: "Astronomical", fr: "Calcul précis", tr: "Astronomik" },
+  "prayer.noSensorNote": { ar: "هذا الجهاز لا يحتوي على حساس بوصلة مغناطيسية؛ الزاوية المعروضة هي الاتجاه الحقيقي من الشمال.", en: "No compass sensor detected on this device; the angle shown is true bearing from North.", fr: "Aucun capteur magnétique détecté ; l'angle affiché indique le nord réel.", tr: "Bu cihazda pusula sensörü bulunamadı; gösterilen açı gerçek kuzey yönüdür." },
+  "prayer.sensorDenied": { ar: "تم رفض إذن حساس الاتجاه في المتصفح.", en: "Orientation sensor permission was denied.", fr: "Autorisation du capteur refusée.", tr: "Yön sensörü izni reddedildi." },
+  "prayer.gpsError": { ar: "تعذّر الوصول إلى موقعك الحالي؛ تُستخدم إحداثيات الفندق.", en: "Unable to read GPS; using hotel coordinates.", fr: "GPS indisponible ; coordonnées de l'hôtel utilisées.", tr: "Konum alınamadı; otel konumu kullanılıyor." },
+  "prayer.aligned": { ar: "أنت الآن متجه نحو القبلة", en: "Aligned with the Qibla", fr: "Aligné vers la Qibla", tr: "Kıble yönündesiniz" },
+
+  // Support & Security / Rate Limit
+  "support.title": { ar: "تواصل مع الاستقبال", en: "Reception Support", fr: "Support réception", tr: "Resepsiyon desteği" },
+  "support.call": { ar: "اتصال", en: "Call", fr: "Appeler", tr: "Ara" },
+  "support.whatsapp": { ar: "واتساب", en: "WhatsApp", fr: "WhatsApp", tr: "WhatsApp" },
+  "support.sendMessage": { ar: "إرسال رسالة", en: "Send Message", fr: "Envoyer", tr: "Mesaj gönder" },
+  "support.placeholder": { ar: "اكتب رسالتك للاستقبال...", en: "Write to reception...", fr: "Écrivez à la réception...", tr: "Resepsiyona yazın..." },
+  "support.sent": { ar: "تم إرسال رسالتك للاستقبال", en: "Delivered to Reception", fr: "Message envoyé", tr: "Resepsiyona iletildi" },
+
+  "security.rateBurst": { ar: "تم إرسال عدة طلبات بسرعة. انتظر {s} ثانية قبل الطلب التالي.", en: "Too many requests in a short time. Wait {s}s before trying again.", fr: "Trop de demandes rapides. Patientez {s}s.", tr: "Çok hızlı talep gönderildi. {s} sn bekleyin." },
+  "security.rateDuplicate": { ar: "تم إرسال نفس الطلب للتو. انتظر {s} ثانية.", en: "Duplicate request detected. Wait {s}s.", fr: "Demande déjà envoyée. Patientez {s}s.", tr: "Aynı talep az önce gönderildi. {s} sn bekleyin." },
+  "security.outOfStock": { ar: "عذراً، أحد الأصناف نفذ من المخزون للتو.", en: "Sorry, an item just went out of stock.", fr: "Désolé, un article est en rupture.", tr: "Üzgünüz, bir ürün az önce tükendi." },
+  "security.pinTitle": { ar: "تأكيد رمز الغرفة", en: "Verify Room PIN", fr: "Vérifier le code PIN", tr: "Oda PIN doğrulama" },
+  "security.pinWrong": { ar: "الرمز غير صحيح.", en: "Incorrect PIN.", fr: "Code incorrect.", tr: "Hatalı PIN." },
+  "security.lockedOut": { ar: "تم قفل المحاولات مؤقتاً. حاول بعد {s} ثانية.", en: "Temporarily locked due to failed attempts. Retry in {s}s.", fr: "Verrouillé temporairement. Réessayez dans {s}s.", tr: "Çok fazla hatalı deneme. {s} sn sonra deneyin." },
+
+  // Admin Dashboard
+  "admin.title": { ar: "عمليات الفندق", en: "Hotel Operations" },
+  "admin.tabRequests": { ar: "الطلبات الحية", en: "Live Requests" },
+  "admin.tabKitchenStock": { ar: "مخزون المطبخ", en: "Kitchen Stock" },
+  "admin.tabRooms": { ar: "شبكة الغرف", en: "Room Grid" },
+  "admin.tabCms": { ar: "التصميم والمحتوى", en: "Design & CMS" },
+  "admin.tabAnalytics": { ar: "التحليلات", en: "Analytics" },
+  "admin.tabWebsite": { ar: "الموقع والحجز", en: "Website & Booking" },
+  "admin.lockedBadge": { ar: "وحدة إضافية — تواصل مع مالك المنصة للتفعيل", en: "Add-on Module — Contact Platform Owner to Activate" },
+  "admin.slaEscalated": { ar: "تجاوز SLA", en: "SLA Escalated" },
+
+  // Room statuses
+  "status.available": { ar: "متاحة", en: "Available" },
+  "status.occupied": { ar: "مشغولة", en: "Occupied" },
+  "status.pending_payment": { ar: "بانتظار الدفع", en: "Pending Payment" },
+  "status.needs_cleaning": { ar: "تحتاج تنظيف", en: "Needs Cleaning" },
+  "status.do_not_disturb": { ar: "عدم الإزعاج", en: "Do Not Disturb" },
+  "status.under_maintenance": { ar: "تحت الصيانة", en: "Under Maintenance" },
+};

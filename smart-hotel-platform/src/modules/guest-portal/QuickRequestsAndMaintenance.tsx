@@ -1,0 +1,366 @@
+import React, { useState } from "react";
+import {
+  Bed,
+  BedDouble,
+  BellOff,
+  Camera,
+  Check,
+  Droplets,
+  Flame,
+  Lightbulb,
+  MoonStar,
+  Shirt,
+  Tv,
+  Wind,
+  Wrench,
+} from "lucide-react";
+import { useHotelStore } from "../../contexts/HotelStoreContext";
+import { useLanguage } from "../../contexts/LanguageContext";
+import type { LocalizedText, Room } from "../../types/hotel";
+
+interface QuickRequestsAndMaintenanceProps {
+  room: Room;
+  onFeedback: (msg: string, kind?: "success" | "error") => void;
+}
+
+const QUICK_AMENITIES: Array<{
+  id: string;
+  icon: typeof Bed;
+  title: LocalizedText;
+}> = [
+  {
+    id: "pillows",
+    icon: Bed,
+    title: { ar: "وسائد إضافية", en: "Extra Pillows", fr: "Oreillers supplémentaires", tr: "Ekstra Yastık" },
+  },
+  {
+    id: "towels",
+    icon: Shirt,
+    title: { ar: "مناشف نظيفة", en: "Fresh Towels", fr: "Serviettes propres", tr: "Temiz Havlu" },
+  },
+  {
+    id: "iron",
+    icon: Flame,
+    title: { ar: "مكواة وطاولة كي", en: "Iron & Board", fr: "Fer et planche à repasser", tr: "Ütü ve Ütü Masası" },
+  },
+  {
+    id: "water",
+    icon: Droplets,
+    title: { ar: "مياه شرب", en: "Drinking Water", fr: "Eau potable", tr: "İçme Suyu" },
+  },
+  {
+    id: "prayer",
+    icon: MoonStar,
+    title: { ar: "سجادة صلاة", en: "Prayer Mat", fr: "Tapis de prière", tr: "Seccade" },
+  },
+  {
+    id: "clean",
+    icon: BedDouble,
+    title: { ar: "تنظيف الغرفة الآن", en: "Clean Room Now", fr: "Nettoyer la chambre maintenant", tr: "Odayı Şimdi Temizle" },
+  },
+];
+
+const MAINT_CATEGORIES: Array<{
+  key: "ac" | "lighting" | "plumbing" | "tv_wifi" | "other";
+  icon: typeof Wind;
+  label: LocalizedText;
+}> = [
+  { key: "ac", icon: Wind, label: { ar: "التكييف", en: "AC", fr: "Climatisation", tr: "Klima" } },
+  { key: "lighting", icon: Lightbulb, label: { ar: "الإضاءة", en: "Lighting", fr: "Éclairage", tr: "Aydınlatma" } },
+  { key: "plumbing", icon: Droplets, label: { ar: "السباكة", en: "Plumbing", fr: "Plomberie", tr: "Tesisat" } },
+  { key: "tv_wifi", icon: Tv, label: { ar: "تلفاز / واي فاي", en: "TV / Wi-Fi", fr: "TV / Wi-Fi", tr: "TV / Wi-Fi" } },
+  { key: "other", icon: Wrench, label: { ar: "أخرى", en: "Other", fr: "Autre", tr: "Diğer" } },
+];
+
+async function compressPhotoToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 720;
+        const ratio = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * ratio);
+        canvas.height = Math.round(img.height * ratio);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.72));
+      };
+      img.onerror = reject;
+      img.src = String(reader.result);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+export function QuickRequestsAndMaintenance({
+  room,
+  onFeedback,
+}: QuickRequestsAndMaintenanceProps) {
+  const { submitRequest, toggleRoomDnd } = useHotelStore();
+  const { t, loc, lang } = useLanguage();
+  const isAr = lang === "ar";
+
+  const [justRequestedId, setJustRequestedId] = useState<string | null>(null);
+  const [maintCategory, setMaintCategory] = useState<
+    "ac" | "lighting" | "plumbing" | "tv_wifi" | "other"
+  >("ac");
+  const [maintNote, setMaintNote] = useState("");
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
+
+  const isDnd = room.status === "do_not_disturb";
+
+  const handleQuickAmenity = (item: (typeof QUICK_AMENITIES)[number]) => {
+    const outcome = submitRequest({
+      roomNumber: room.roomNumber,
+      kind: "quick_request",
+      department: "housekeeping",
+      title: item.title,
+      originalLang: lang,
+      originalText: loc(item.title),
+    });
+    if (!outcome.ok) {
+      if (outcome.errorCode === "rate_limit_burst") {
+        onFeedback(
+          t("security.rateBurst").replace("{s}", String(outcome.retryAfterSeconds ?? 15)),
+          "error"
+        );
+      } else if (outcome.errorCode === "rate_limit_duplicate") {
+        onFeedback(
+          t("security.rateDuplicate").replace(
+            "{s}",
+            String(outcome.retryAfterSeconds ?? 10)
+          ),
+          "error"
+        );
+      }
+      return;
+    }
+    setJustRequestedId(item.id);
+    window.setTimeout(() => setJustRequestedId(null), 1600);
+    onFeedback(`${t("requests.sentTo")} ${t("dept.housekeeping")}`, "success");
+  };
+
+  const handleDndToggle = () => {
+    toggleRoomDnd(room.roomNumber);
+    onFeedback(!isDnd ? t("requests.dndOnToast") : t("requests.dndOffToast"), "success");
+  };
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const compressed = await compressPhotoToDataUrl(file);
+      setPhotoDataUrl(compressed);
+    } catch {
+      // Ignore invalid image files
+    }
+  };
+
+  const handleMaintSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const catMeta = MAINT_CATEGORIES.find((c) => c.key === maintCategory)!;
+    const text =
+      maintNote.trim() ||
+      (isAr
+        ? `بلاغ صيانة بخصوص: ${loc(catMeta.label)}`
+        : `Maintenance issue: ${loc(catMeta.label)}`);
+
+    const outcome = submitRequest({
+      roomNumber: room.roomNumber,
+      kind: "maintenance",
+      department: "maintenance",
+      title: {
+        ar: `صيانة: ${catMeta.label.ar}`,
+        en: `Maintenance: ${catMeta.label.en}`,
+        fr: `Maintenance : ${catMeta.label.fr ?? catMeta.label.en}`,
+        tr: `Teknik: ${catMeta.label.tr ?? catMeta.label.en}`,
+      },
+      originalLang: lang,
+      originalText: text,
+      maintenanceCategory: maintCategory,
+      photoDataUrl,
+    });
+
+    if (!outcome.ok) {
+      if (outcome.errorCode === "rate_limit_burst") {
+        onFeedback(
+          t("security.rateBurst").replace("{s}", String(outcome.retryAfterSeconds ?? 15)),
+          "error"
+        );
+      } else if (outcome.errorCode === "rate_limit_duplicate") {
+        onFeedback(
+          t("security.rateDuplicate").replace(
+            "{s}",
+            String(outcome.retryAfterSeconds ?? 10)
+          ),
+          "error"
+        );
+      }
+      return;
+    }
+
+    setMaintNote("");
+    setPhotoDataUrl(undefined);
+    onFeedback(`${t("requests.sentTo")} ${t("dept.maintenance")}`, "success");
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Live DND Toggle */}
+      <section className="surface-card squircle-card p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] transition ${
+                isDnd
+                  ? "bg-rose-500/15 text-rose-500"
+                  : "bg-[var(--accent-soft)] text-[var(--text-primary)]"
+              }`}
+            >
+              <BellOff className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                {t("requests.dndTitle")}
+              </h3>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isDnd}
+            onClick={handleDndToggle}
+            className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition ${
+              isDnd ? "bg-rose-500" : "bg-[var(--border-strong)]"
+            }`}
+          >
+            <span
+              className={`h-6 w-6 rounded-full bg-white shadow-sm transition-transform ${
+                isDnd
+                  ? "translate-x-6 rtl:-translate-x-6"
+                  : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
+      </section>
+
+      {/* One-Tap Quick Requests */}
+      <section className="surface-card squircle-card p-4">
+        <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">
+          {t("requests.quickTitle")}
+        </h3>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {QUICK_AMENITIES.map((item) => {
+            const Icon = item.icon;
+            const done = justRequestedId === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleQuickAmenity(item)}
+                className={`flex min-h-[82px] flex-col items-center justify-center gap-2 rounded-[16px] border p-3 text-center transition active:scale-95 ${
+                  done
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                    : "border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+                }`}
+              >
+                {done ? <Check className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
+                <span className="text-xs font-semibold leading-tight">
+                  {loc(item.title)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Smart Maintenance Reporter */}
+      <section className="surface-card squircle-card p-4">
+        <div className="mb-3">
+          <h3 className="text-sm font-bold text-[var(--text-primary)]">
+            {t("requests.maintTitle")}
+          </h3>
+        </div>
+
+        <form onSubmit={handleMaintSubmit} className="space-y-3">
+          <div className="flex flex-wrap gap-1.5">
+            {MAINT_CATEGORIES.map((cat) => {
+              const Icon = cat.icon;
+              const active = maintCategory === cat.key;
+              return (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => setMaintCategory(cat.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? "btn-primary"
+                      : "border border-[var(--border-strong)] text-[var(--text-secondary)]"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{loc(cat.label)}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <textarea
+            rows={2}
+            value={maintNote}
+            onChange={(e) => setMaintNote(e.target.value)}
+            placeholder={t("requests.maintPlaceholder")}
+            className="w-full rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] p-3 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+          />
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-[12px] border border-[var(--border-strong)] px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:bg-[var(--accent-soft)]">
+              <Camera className="h-4 w-4" />
+              <span>{t("requests.attachPhoto")}</span>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={handlePhotoChange}
+                className="hidden"
+              />
+            </label>
+
+            {photoDataUrl && (
+              <div className="flex items-center gap-2">
+                <img
+                  src={photoDataUrl}
+                  alt="Attached maintenance preview"
+                  className="h-10 w-10 rounded-[10px] object-cover ring-1 ring-black/10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setPhotoDataUrl(undefined)}
+                  className="text-xs font-medium text-red-500"
+                >
+                  {t("common.delete")}
+                </button>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="submit"
+            className="btn-primary w-full rounded-[14px] py-3 text-sm font-semibold"
+          >
+            {t("requests.maintSubmit")}
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}
