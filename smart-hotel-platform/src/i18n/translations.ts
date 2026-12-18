@@ -48,6 +48,7 @@ export const UI_TRANSLATIONS: TranslationDictionary = {
 
   // Departments
   "dept.kitchen": { ar: "المطبخ والبوفيه", en: "Kitchen & Buffet", fr: "Cuisine & Buffet", tr: "Mutfak ve Büfe" },
+  "dept.room_service": { ar: "خدمة الغرف", en: "Room Service", fr: "Room Service", tr: "Oda Servisi" },
   "dept.housekeeping": { ar: "التدبير المنزلي", en: "Housekeeping", fr: "Service d'étage", tr: "Kat Hizmetleri" },
   "dept.maintenance": { ar: "الصيانة", en: "Maintenance", fr: "Maintenance", tr: "Teknik Servis" },
   "dept.reception": { ar: "الاستقبال", en: "Reception", fr: "Réception", tr: "Resepsiyon" },
@@ -79,6 +80,7 @@ export const UI_TRANSLATIONS: TranslationDictionary = {
   "tracker.empty": { ar: "لا توجد طلبات حالياً.", en: "No active requests yet.", fr: "Aucune demande en cours.", tr: "Henüz aktif talep yok." },
   "tracker.received": { ar: "تم الاستلام", en: "Received", fr: "Reçu", tr: "Alındı" },
   "tracker.in_progress": { ar: "قيد التجهيز", en: "Preparing", fr: "En préparation", tr: "Hazırlanıyor" },
+  "tracker.ready_for_delivery": { ar: "جاهز للتوصيل", en: "Ready for Delivery", fr: "Prêt à livrer", tr: "Teslimata hazır" },
   "tracker.on_the_way": { ar: "في الطريق", en: "On the way", fr: "En route", tr: "Yolda" },
   "tracker.completed": { ar: "مكتمل", en: "Delivered", fr: "Livré", tr: "Tamamlandı" },
   "tracker.approved": { ar: "تمت الموافقة", en: "Approved", fr: "Approuvé", tr: "Onaylandı" },

@@ -42,6 +42,10 @@ class HotelDataService {
         settings: {
           ...fallback.settings,
           ...(parsed.settings ?? {}),
+          rolePasscodeHashes: {
+            ...fallback.settings.rolePasscodeHashes,
+            ...(parsed.settings?.rolePasscodeHashes ?? {}),
+          },
         },
       };
     } catch {

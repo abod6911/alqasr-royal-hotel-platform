@@ -5,6 +5,7 @@ import {
   BellOff,
   Camera,
   Check,
+  ConciergeBell,
   Droplets,
   Flame,
   Lightbulb,
@@ -16,7 +17,7 @@ import {
 } from "lucide-react";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
-import type { LocalizedText, Room } from "../../types/hotel";
+import type { LocalizedText, RequestDepartment, Room } from "../../types/hotel";
 
 interface QuickRequestsAndMaintenanceProps {
   room: Room;
@@ -26,36 +27,49 @@ interface QuickRequestsAndMaintenanceProps {
 const QUICK_AMENITIES: Array<{
   id: string;
   icon: typeof Bed;
+  department: RequestDepartment;
   title: LocalizedText;
 }> = [
   {
     id: "pillows",
     icon: Bed,
+    department: "housekeeping",
     title: { ar: "وسائد إضافية", en: "Extra Pillows", fr: "Oreillers supplémentaires", tr: "Ekstra Yastık" },
   },
   {
     id: "towels",
     icon: Shirt,
+    department: "housekeeping",
     title: { ar: "مناشف نظيفة", en: "Fresh Towels", fr: "Serviettes propres", tr: "Temiz Havlu" },
   },
   {
     id: "iron",
     icon: Flame,
+    department: "housekeeping",
     title: { ar: "مكواة وطاولة كي", en: "Iron & Board", fr: "Fer et planche à repasser", tr: "Ütü ve Ütü Masası" },
   },
   {
     id: "water",
     icon: Droplets,
+    department: "room_service",
     title: { ar: "مياه شرب", en: "Drinking Water", fr: "Eau potable", tr: "İçme Suyu" },
+  },
+  {
+    id: "tray_pickup",
+    icon: ConciergeBell,
+    department: "room_service",
+    title: { ar: "سحب صينية الطعام", en: "Clear Dining Tray", fr: "Débarrasser le plateau", tr: "Tepsi Topla" },
   },
   {
     id: "prayer",
     icon: MoonStar,
+    department: "housekeeping",
     title: { ar: "سجادة صلاة", en: "Prayer Mat", fr: "Tapis de prière", tr: "Seccade" },
   },
   {
     id: "clean",
     icon: BedDouble,
+    department: "housekeeping",
     title: { ar: "تنظيف الغرفة الآن", en: "Clean Room Now", fr: "Nettoyer la chambre maintenant", tr: "Odayı Şimdi Temizle" },
   },
 ];
@@ -120,7 +134,7 @@ export function QuickRequestsAndMaintenance({
     const outcome = submitRequest({
       roomNumber: room.roomNumber,
       kind: "quick_request",
-      department: "housekeeping",
+      department: item.department,
       title: item.title,
       originalLang: lang,
       originalText: loc(item.title),
@@ -144,7 +158,7 @@ export function QuickRequestsAndMaintenance({
     }
     setJustRequestedId(item.id);
     window.setTimeout(() => setJustRequestedId(null), 1600);
-    onFeedback(`${t("requests.sentTo")} ${t("dept.housekeeping")}`, "success");
+    onFeedback(`${t("requests.sentTo")} ${t(`dept.${item.department}`)}`, "success");
   };
 
   const handleDndToggle = () => {

@@ -2,8 +2,10 @@ import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   BedDouble,
+  ChefHat,
   ChevronDown,
   ChevronUp,
+  ConciergeBell,
   Globe,
   LayoutDashboard,
   Lock,
@@ -38,7 +40,21 @@ export function DemoSwitcherBar() {
       to: "/admin",
       active: path.startsWith("/admin"),
       icon: LayoutDashboard,
-      label: isAr ? "لوحة الإدارة والموظفين" : "Hotel Admin Dashboard",
+      label: isAr ? "لوحة المدير" : "Manager Admin",
+    },
+    {
+      id: "kitchen",
+      to: "/kitchen",
+      active: path.startsWith("/kitchen"),
+      icon: ChefHat,
+      label: isAr ? "المطبخ" : "Kitchen",
+    },
+    {
+      id: "room_service",
+      to: "/room-service",
+      active: path.startsWith("/room-service"),
+      icon: ConciergeBell,
+      label: isAr ? "خدمة الغرف" : "Room Service",
     },
     {
       id: "super",

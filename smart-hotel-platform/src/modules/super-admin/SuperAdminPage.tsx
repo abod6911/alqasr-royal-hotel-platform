@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   BedDouble,
+  ChefHat,
+  ConciergeBell,
   ExternalLink,
   Globe,
   KeyRound,
@@ -242,7 +244,7 @@ export function SuperAdminPage() {
 
       <main className="mx-auto max-w-5xl space-y-5 px-4 pt-6 sm:px-6">
         {/* Quick Navigation Cards */}
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Link
             to="/"
             className="surface-card squircle-card flex items-center justify-between p-4 transition hover:border-[var(--border-strong)]"
@@ -291,9 +293,41 @@ export function SuperAdminPage() {
               <LayoutDashboard className="h-5 w-5 text-emerald-500" />
               <div>
                 <p className="text-xs font-bold text-[var(--text-primary)]">
-                  {isAr ? "لوحة إدارة الفندق" : "Hotel Admin (/admin)"}
+                  {isAr ? "لوحة مدير الفندق" : "Hotel Manager (/admin)"}
                 </p>
-                <p className="text-[11px] text-[var(--text-muted)]">Staff & Operations</p>
+                <p className="text-[11px] text-[var(--text-muted)]">Full Oversight</p>
+              </div>
+            </div>
+            <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" />
+          </Link>
+
+          <Link
+            to="/kitchen"
+            className="surface-card squircle-card flex items-center justify-between p-4 transition hover:border-[var(--border-strong)]"
+          >
+            <div className="flex items-center gap-3">
+              <ChefHat className="h-5 w-5 text-amber-500" />
+              <div>
+                <p className="text-xs font-bold text-[var(--text-primary)]">
+                  {isAr ? "بوابة المطبخ والبوفيه" : "Kitchen Portal (/kitchen)"}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">Isolated Prep & Stock</p>
+              </div>
+            </div>
+            <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" />
+          </Link>
+
+          <Link
+            to="/room-service"
+            className="surface-card squircle-card flex items-center justify-between p-4 transition hover:border-[var(--border-strong)]"
+          >
+            <div className="flex items-center gap-3">
+              <ConciergeBell className="h-5 w-5 text-emerald-600" />
+              <div>
+                <p className="text-xs font-bold text-[var(--text-primary)]">
+                  {isAr ? "بوابة خدمة الغرف" : "Room Service (/room-service)"}
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">Isolated Delivery Only</p>
               </div>
             </div>
             <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" />

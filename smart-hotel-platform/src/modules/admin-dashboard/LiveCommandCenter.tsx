@@ -2,16 +2,26 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Bell,
+  BellOff,
   Check,
   CheckCircle2,
+  ChefHat,
   Clock,
+  ConciergeBell,
   CookingPot,
   ExternalLink,
   Languages,
+  PackageCheck,
   Truck,
   Wrench,
   X,
 } from "lucide-react";
+import {
+  STAFF_ROLE_CONFIG,
+  isActiveRequestForRole,
+  isDineInBuffetRequest,
+  isRequestVisibleToRole,
+} from "../../config/staffRoles";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { translateSynchronously } from "../../services/translationService";
@@ -30,19 +40,15 @@ interface LiveCommandCenterProps {
 
 const DEPT_TABS: Array<{ key: RequestDepartment | "all"; ar: string; en: string }> = [
   { key: "all", ar: "الكل", en: "All" },
-  { key: "kitchen", ar: "المطبخ والبوفيه / خدمة الغرف", en: "Kitchen, Buffet & Room Service" },
+  { key: "kitchen", ar: "المطبخ والبوفيه", en: "Kitchen & Buffet" },
+  { key: "room_service", ar: "خدمة الغرف", en: "Room Service" },
   { key: "housekeeping", ar: "التدبير المنزلي", en: "Housekeeping" },
   { key: "maintenance", ar: "الصيانة", en: "Maintenance" },
   { key: "reception", ar: "الاستقبال", en: "Reception" },
 ];
 
-function roleToDefaultDept(role: StaffRole): RequestDepartment | "all" {
-  if (role === "kitchen") return "kitchen";
-  if (role === "housekeeping") return "housekeeping";
-  if (role === "maintenance") return "maintenance";
-  if (role === "reception") return "reception";
-  return "all";
-}
+type KitchenFilter = "active" | "handed_off" | "all";
+type RoomServiceFilter = "active" | "from_kitchen" | "direct" | "on_the_way" | "completed";
 
 function formatElapsed(iso: string): { text: string; minutes: number } {
   const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
@@ -62,47 +68,101 @@ export function LiveCommandCenter({
   const { state, updateRequestStatus } = useHotelStore();
   const { loc, t } = useLanguage();
   const isStaffAr = staffLang === "ar";
+  const roleConfig = STAFF_ROLE_CONFIG[role];
+  const isManager = roleConfig.canViewAllDepartments;
 
-  const [deptFilter, setDeptFilter] = useState<RequestDepartment | "all">(
-    roleToDefaultDept(role)
-  );
+  const [deptFilter, setDeptFilter] = useState<RequestDepartment | "all">("all");
   const [statusFilter, setStatusFilter] = useState<"active" | "completed" | "all">("active");
+  const [kitchenFilter, setKitchenFilter] = useState<KitchenFilter>("active");
+  const [roomServiceFilter, setRoomServiceFilter] = useState<RoomServiceFilter>("active");
   const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
   const [incomingBanner, setIncomingBanner] = useState<string | null>(null);
   const [, setTick] = useState(0);
 
-  const prevCountRef = useRef<number>(state.requests.length);
+  // Strictly scope all requests to the logged-in role
+  const roleRequests = useMemo(
+    () => state.requests.filter((r) => isRequestVisibleToRole(r, role)),
+    [state.requests, role]
+  );
 
-  useEffect(() => {
-    setDeptFilter(roleToDefaultDept(role));
-  }, [role]);
+  const prevIdsRef = useRef<Set<string>>(new Set(roleRequests.map((r) => r.id)));
 
   useEffect(() => {
     const id = window.setInterval(() => setTick((n) => n + 1), 1000);
     return () => window.clearInterval(id);
   }, []);
 
+  // Only chime & notify for NEW requests visible to THIS role (including Kitchen -> Room Service handoffs)
   useEffect(() => {
-    if (state.requests.length > prevCountRef.current) {
-      if (soundEnabled) playNotificationChime();
-      const newest = state.requests[0];
-      if (newest) {
-        const deptMeta = DEPT_TABS.find((d) => d.key === newest.department);
-        const deptText = deptMeta ? (isStaffAr ? deptMeta.ar : deptMeta.en) : newest.department;
-        setIncomingBanner(
-          isStaffAr
-            ? `طلب جديد — غرفة #${newest.roomNumber} ← ${deptText}: ${loc(newest.title)}`
-            : `New Request — Room #${newest.roomNumber} → ${deptText}: ${loc(newest.title)}`
-        );
-        window.setTimeout(() => setIncomingBanner(null), 4000);
+    const currentIds = new Set(roleRequests.map((r) => r.id));
+    let newlyArrived: GuestRequest | undefined;
+    for (const req of roleRequests) {
+      if (!prevIdsRef.current.has(req.id)) {
+        newlyArrived = req;
+        break;
       }
     }
-    prevCountRef.current = state.requests.length;
-  }, [state.requests.length, state.requests, soundEnabled, isStaffAr, loc]);
+    if (newlyArrived) {
+      if (soundEnabled) playNotificationChime();
+      const deptMeta = DEPT_TABS.find((d) => d.key === newlyArrived!.department);
+      const deptText = deptMeta
+        ? isStaffAr
+          ? deptMeta.ar
+          : deptMeta.en
+        : newlyArrived.department;
+      setIncomingBanner(
+        role === "room_service" && newlyArrived.status === "ready_for_delivery"
+          ? isStaffAr
+            ? `طلب جاهز من المطبخ — غرفة #${newlyArrived.roomNumber}: ${loc(newlyArrived.title)}`
+            : `Order Ready at Kitchen — Room #${newlyArrived.roomNumber}: ${loc(newlyArrived.title)}`
+          : isStaffAr
+          ? `طلب جديد — غرفة #${newlyArrived.roomNumber} ← ${deptText}: ${loc(newlyArrived.title)}`
+          : `New Request — Room #${newlyArrived.roomNumber} → ${deptText}: ${loc(newlyArrived.title)}`
+      );
+      window.setTimeout(() => setIncomingBanner(null), 4500);
+    }
+    prevIdsRef.current = currentIds;
+  }, [roleRequests, soundEnabled, isStaffAr, loc, role]);
+
+  const dndRoomNumbers = useMemo(() => {
+    return new Set(
+      state.rooms
+        .filter((rm) => rm.status === "do_not_disturb")
+        .map((rm) => rm.roomNumber)
+    );
+  }, [state.rooms]);
 
   const filteredRequests = useMemo(() => {
-    return state.requests.filter((req) => {
-      if (deptFilter !== "all" && req.department !== deptFilter) return false;
+    return roleRequests.filter((req) => {
+      if (role === "kitchen") {
+        const isCooking = req.status === "received" || req.status === "in_progress";
+        if (kitchenFilter === "active") return isCooking;
+        if (kitchenFilter === "handed_off") return !isCooking;
+        return true;
+      }
+
+      if (role === "room_service") {
+        const isDone =
+          req.status === "completed" ||
+          req.status === "approved" ||
+          req.status === "declined";
+        if (roomServiceFilter === "active") return !isDone;
+        if (roomServiceFilter === "from_kitchen") {
+          return req.department === "kitchen" && req.status === "ready_for_delivery";
+        }
+        if (roomServiceFilter === "direct") {
+          return req.department === "room_service" && !isDone;
+        }
+        if (roomServiceFilter === "on_the_way") {
+          return req.status === "on_the_way";
+        }
+        if (roomServiceFilter === "completed") return isDone;
+        return true;
+      }
+
+      if (isManager && deptFilter !== "all" && req.department !== deptFilter) {
+        return false;
+      }
       const isDone =
         req.status === "completed" ||
         req.status === "approved" ||
@@ -111,13 +171,50 @@ export function LiveCommandCenter({
       if (statusFilter === "completed" && !isDone) return false;
       return true;
     });
-  }, [state.requests, deptFilter, statusFilter]);
+  }, [
+    roleRequests,
+    role,
+    kitchenFilter,
+    roomServiceFilter,
+    isManager,
+    deptFilter,
+    statusFilter,
+  ]);
 
   const getStaffDisplayText = (req: GuestRequest): string => {
     if (req.originalLang === staffLang) return req.originalText;
     if (req.translatedLang === staffLang) return req.translatedText;
     return translateSynchronously(req.originalText, req.originalLang, staffLang).translatedText;
   };
+
+  // Role-scoped KPI metrics
+  const kitchenStats = useMemo(() => {
+    if (role !== "kitchen") return null;
+    return {
+      newCount: roleRequests.filter((r) => r.status === "received").length,
+      preparingCount: roleRequests.filter((r) => r.status === "in_progress").length,
+      handedOffCount: roleRequests.filter((r) => r.status === "ready_for_delivery").length,
+      outOfStockCount: state.menu.filter((m) => !m.available).length,
+    };
+  }, [role, roleRequests, state.menu]);
+
+  const roomServiceStats = useMemo(() => {
+    if (role !== "room_service") return null;
+    return {
+      readyCount: roleRequests.filter(
+        (r) => r.department === "kitchen" && r.status === "ready_for_delivery"
+      ).length,
+      directCount: roleRequests.filter(
+        (r) =>
+          r.department === "room_service" &&
+          r.status !== "completed" &&
+          r.status !== "approved" &&
+          r.status !== "declined"
+      ).length,
+      onTheWayCount: roleRequests.filter((r) => r.status === "on_the_way").length,
+      deliveredCount: roleRequests.filter((r) => r.status === "completed").length,
+    };
+  }, [role, roleRequests]);
 
   return (
     <div className="space-y-4">
@@ -128,72 +225,208 @@ export function LiveCommandCenter({
         </div>
       )}
 
-      {/* Department Filter + Active/Completed Filter */}
+      {/* Kitchen KPI Strip */}
+      {kitchenStats && (
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="surface-card squircle-card p-3.5">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {isStaffAr ? "طلبات جديدة" : "New Orders"}
+            </span>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
+              {kitchenStats.newCount}
+            </p>
+          </div>
+          <div className="surface-card squircle-card p-3.5">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {isStaffAr ? "قيد التحضير" : "Preparing"}
+            </span>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
+              {kitchenStats.preparingCount}
+            </p>
+          </div>
+          <div className="surface-card squircle-card p-3.5">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {isStaffAr ? "محوّل للتوصيل" : "Handed Off"}
+            </span>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+              {kitchenStats.handedOffCount}
+            </p>
+          </div>
+          <div className="surface-card squircle-card p-3.5">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {isStaffAr ? "أصناف نفدت" : "Out of Stock"}
+            </span>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-red-600 dark:text-red-400">
+              {kitchenStats.outOfStockCount}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Room Service KPI Strip */}
+      {roomServiceStats && (
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="surface-card squircle-card p-3.5">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {isStaffAr ? "جاهز من المطبخ" : "Ready at Kitchen"}
+            </span>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-amber-600 dark:text-amber-400">
+              {roomServiceStats.readyCount}
+            </p>
+          </div>
+          <div className="surface-card squircle-card p-3.5">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {isStaffAr ? "طلبات مباشرة" : "Direct Requests"}
+            </span>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-sky-600 dark:text-sky-400">
+              {roomServiceStats.directCount}
+            </p>
+          </div>
+          <div className="surface-card squircle-card p-3.5">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {isStaffAr ? "في الطريق للغرف" : "On the Way"}
+            </span>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--text-primary)]">
+              {roomServiceStats.onTheWayCount}
+            </p>
+          </div>
+          <div className="surface-card squircle-card p-3.5">
+            <span className="text-[11px] font-medium text-[var(--text-muted)]">
+              {isStaffAr ? "تم التسليم" : "Delivered"}
+            </span>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+              {roomServiceStats.deliveredCount}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Filter Bar — Strictly scoped per role */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {DEPT_TABS.map((tab) => {
-            const count = state.requests.filter(
-              (r) =>
-                (tab.key === "all" || r.department === tab.key) &&
-                r.status !== "completed" &&
-                r.status !== "approved" &&
-                r.status !== "declined"
-            ).length;
-            const active = deptFilter === tab.key;
-            return (
+        {isManager ? (
+          <div className="flex flex-wrap gap-1.5">
+            {DEPT_TABS.map((tab) => {
+              const count = roleRequests.filter(
+                (r) =>
+                  (tab.key === "all" || r.department === tab.key) &&
+                  isActiveRequestForRole(r, role)
+              ).length;
+              const active = deptFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setDeptFilter(tab.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                    active
+                      ? "btn-primary shadow-xs"
+                      : "surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span>{isStaffAr ? tab.ar : tab.en}</span>
+                  {count > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        active
+                          ? "bg-white/20 text-current"
+                          : "bg-[var(--accent-soft)] text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : role === "kitchen" ? (
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                {
+                  key: "active",
+                  ar: "جديد وقيد التحضير",
+                  en: "Active Cooking",
+                },
+                {
+                  key: "handed_off",
+                  ar: "تم التحويل للتوصيل",
+                  en: "Handed Off / Done",
+                },
+                { key: "all", ar: "الكل", en: "All" },
+              ] as const
+            ).map((tab) => (
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setDeptFilter(tab.key)}
+                onClick={() => setKitchenFilter(tab.key)}
                 className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
-                  active
+                  kitchenFilter === tab.key
                     ? "btn-primary shadow-xs"
                     : "surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 }`}
               >
                 <span>{isStaffAr ? tab.ar : tab.en}</span>
-                {count > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                      active
-                        ? "bg-white/20 text-current"
-                        : "bg-[var(--accent-soft)] text-[var(--text-primary)]"
-                    }`}
-                  >
-                    {count}
-                  </span>
-                )}
               </button>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        ) : role === "room_service" ? (
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { key: "active", ar: "الكل النشط", en: "All Active" },
+                { key: "from_kitchen", ar: "جاهز من المطبخ", en: "Ready from Kitchen" },
+                { key: "direct", ar: "طلبات مباشرة", en: "Direct Requests" },
+                { key: "on_the_way", ar: "في الطريق", en: "On the Way" },
+                { key: "completed", ar: "المكتملة", en: "Completed" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setRoomServiceFilter(tab.key)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                  roomServiceFilter === tab.key
+                    ? "btn-primary shadow-xs"
+                    : "surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                <span>{isStaffAr ? tab.ar : tab.en}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div />
+        )}
 
-        <div className="inline-flex rounded-full bg-[var(--bg-muted)] p-1">
-          {(["active", "completed", "all"] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => setStatusFilter(mode)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition ${
-                statusFilter === mode
-                  ? "btn-primary shadow-xs"
-                  : "text-[var(--text-secondary)]"
-              }`}
-            >
-              {mode === "active"
-                ? isStaffAr
-                  ? "النشطة"
-                  : "Active"
-                : mode === "completed"
-                ? isStaffAr
-                  ? "المكتملة"
-                  : "History"
-                : isStaffAr
-                ? "الكل"
-                : "All"}
-            </button>
-          ))}
-        </div>
+        {role !== "kitchen" && role !== "room_service" && (
+          <div className="inline-flex rounded-full bg-[var(--bg-muted)] p-1">
+            {(["active", "completed", "all"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setStatusFilter(mode)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition ${
+                  statusFilter === mode
+                    ? "btn-primary shadow-xs"
+                    : "text-[var(--text-secondary)]"
+                }`}
+              >
+                {mode === "active"
+                  ? isStaffAr
+                    ? "النشطة"
+                    : "Active"
+                  : mode === "completed"
+                  ? isStaffAr
+                    ? "المكتملة"
+                    : "History"
+                  : isStaffAr
+                  ? "الكل"
+                  : "All"}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Request Cards */}
@@ -214,6 +447,11 @@ export function LiveCommandCenter({
             const translatedStaffText = getStaffDisplayText(req);
             const isUpsellApproval =
               req.kind === "upsell" && req.status === "received";
+            const isDineIn = isDineInBuffetRequest(req);
+            const isFromKitchen =
+              role === "room_service" && req.department === "kitchen";
+            const isRoomDnd =
+              role === "room_service" && dndRoomNumbers.has(req.roomNumber);
 
             return (
               <article
@@ -221,6 +459,8 @@ export function LiveCommandCenter({
                 className={`surface-card squircle-card flex flex-col justify-between p-4 transition ${
                   isPendingSla
                     ? "border-red-500/60 bg-red-500/[0.04]"
+                    : req.status === "ready_for_delivery" && role === "room_service"
+                    ? "border-amber-500/45 bg-amber-500/[0.04]"
                     : ""
                 }`}
               >
@@ -230,12 +470,36 @@ export function LiveCommandCenter({
                       <span className="btn-primary rounded-[10px] px-2.5 py-1 text-xs font-bold">
                         {t("common.room")} #{req.roomNumber}
                       </span>
-                      <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
-                        {DEPT_TABS.find((d) => d.key === req.department)?.[
-                          isStaffAr ? "ar" : "en"
-                        ] ?? req.department}
-                      </span>
-                      {req.amount ? (
+
+                      {role === "room_service" ? (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            isFromKitchen
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                          }`}
+                        >
+                          {isFromKitchen ? (
+                            <>
+                              <ChefHat className="h-3 w-3" />
+                              <span>{isStaffAr ? "جاهز من المطبخ" : "From Kitchen Pass"}</span>
+                            </>
+                          ) : (
+                            <>
+                              <ConciergeBell className="h-3 w-3" />
+                              <span>{isStaffAr ? "طلب خدمة غرف مباشر" : "Direct Room Service"}</span>
+                            </>
+                          )}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                          {DEPT_TABS.find((d) => d.key === req.department)?.[
+                            isStaffAr ? "ar" : "en"
+                          ] ?? req.department}
+                        </span>
+                      )}
+
+                      {req.amount && roleConfig.showFinancialAmounts ? (
                         <span className="rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
                           {req.amount} {state.settings.currency}
                         </span>
@@ -258,6 +522,17 @@ export function LiveCommandCenter({
                     </div>
                   </div>
 
+                  {isRoomDnd && (
+                    <div className="mt-2.5 flex items-center gap-1.5 rounded-[10px] bg-rose-500/12 px-3 py-1.5 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                      <BellOff className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        {isStaffAr
+                          ? "تنبيه: الغرفة مفعّل بها وضع عدم الإزعاج (DND)"
+                          : "Notice: Guest has Do Not Disturb (DND) active"}
+                      </span>
+                    </div>
+                  )}
+
                   {isPendingSla && (
                     <div className="mt-2.5 flex items-center gap-1.5 rounded-[10px] bg-red-500/12 px-3 py-1.5 text-[11px] font-bold text-red-600 dark:text-red-400">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
@@ -270,6 +545,32 @@ export function LiveCommandCenter({
                   <h4 className="mt-3 text-sm font-bold text-[var(--text-primary)]">
                     {loc(req.title)}
                   </h4>
+
+                  {/* Structured Order Checklist for Kitchen & Room Service */}
+                  {req.items && req.items.length > 0 && (
+                    <ul className="mt-2 space-y-1.5 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-muted)]/60 p-3">
+                      {req.items.map((line, idx) => (
+                        <li
+                          key={`${line.itemId}-${idx}`}
+                          className="flex flex-col gap-0.5 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[var(--text-primary)]">
+                              {loc(line.name)}
+                            </span>
+                            <span className="shrink-0 rounded-full bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--text-primary)]">
+                              ×{line.quantity}
+                            </span>
+                          </div>
+                          {line.notes && (
+                            <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                              {isStaffAr ? "ملاحظة:" : "Note:"} {line.notes}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
 
                   {/* Translated Content + Original Guest Text */}
                   <div className="mt-2 space-y-1.5 rounded-[14px] bg-[var(--bg-canvas)]/70 p-3 border border-[var(--border-hairline)]">
@@ -309,14 +610,120 @@ export function LiveCommandCenter({
                   )}
                 </div>
 
-                {/* Action Controls */}
+                {/* Role-Specific Workflow Controls */}
                 <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3">
                   <span className="text-[11px] font-semibold text-[var(--text-muted)]">
                     {t(`tracker.${req.status}`)}
                   </span>
 
                   <div className="flex flex-wrap gap-1.5">
-                    {isUpsellApproval ? (
+                    {role === "kitchen" ? (
+                      <>
+                        {req.status === "received" && (
+                          <button
+                            type="button"
+                            onClick={() => updateRequestStatus(req.id, "in_progress")}
+                            className="btn-primary inline-flex items-center gap-1 rounded-[10px] px-3 py-1.5 text-xs font-semibold"
+                          >
+                            <CookingPot className="h-3.5 w-3.5" />
+                            <span>{isStaffAr ? "بدء التحضير" : "Start Preparing"}</span>
+                          </button>
+                        )}
+                        {req.status === "in_progress" && (
+                          isDineIn ? (
+                            <button
+                              type="button"
+                              onClick={() => updateRequestStatus(req.id, "completed")}
+                              className="inline-flex items-center gap-1 rounded-[10px] bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>{isStaffAr ? "تأكيد وإكمال" : "Confirm & Complete"}</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateRequestStatus(req.id, "ready_for_delivery")
+                              }
+                              className="inline-flex items-center gap-1 rounded-[10px] bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                            >
+                              <PackageCheck className="h-3.5 w-3.5" />
+                              <span>
+                                {isStaffAr
+                                  ? "جاهز — تحويل لخدمة الغرف"
+                                  : "Ready — Send to Room Service"}
+                              </span>
+                            </button>
+                          )
+                        )}
+                        {req.status === "ready_for_delivery" && (
+                          <span className="inline-flex items-center gap-1 rounded-[10px] bg-emerald-500/12 px-3 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                            <Check className="h-3.5 w-3.5" />
+                            <span>
+                              {isStaffAr
+                                ? "تم التحويل لخدمة الغرف ✓"
+                                : "Handed to Room Service ✓"}
+                            </span>
+                          </span>
+                        )}
+                      </>
+                    ) : role === "room_service" ? (
+                      <>
+                        {req.status === "ready_for_delivery" && (
+                          <button
+                            type="button"
+                            onClick={() => updateRequestStatus(req.id, "on_the_way")}
+                            className="btn-primary inline-flex items-center gap-1 rounded-[10px] px-3 py-1.5 text-xs font-semibold"
+                          >
+                            <Truck className="h-3.5 w-3.5" />
+                            <span>
+                              {isStaffAr
+                                ? "استلام والانطلاق للغرفة"
+                                : "Pick Up & Deliver"}
+                            </span>
+                          </button>
+                        )}
+                        {req.status === "received" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => updateRequestStatus(req.id, "in_progress")}
+                              className="rounded-[10px] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:opacity-80"
+                            >
+                              <span>{isStaffAr ? "قبول الطلب" : "Accept"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateRequestStatus(req.id, "on_the_way")}
+                              className="btn-primary inline-flex items-center gap-1 rounded-[10px] px-3 py-1.5 text-xs font-semibold"
+                            >
+                              <Truck className="h-3.5 w-3.5" />
+                              <span>{isStaffAr ? "انطلاق للتوصيل" : "On the Way"}</span>
+                            </button>
+                          </>
+                        )}
+                        {req.status === "in_progress" && (
+                          <button
+                            type="button"
+                            onClick={() => updateRequestStatus(req.id, "on_the_way")}
+                            className="btn-primary inline-flex items-center gap-1 rounded-[10px] px-3 py-1.5 text-xs font-semibold"
+                          >
+                            <Truck className="h-3.5 w-3.5" />
+                            <span>{isStaffAr ? "في الطريق للغرفة" : "On the Way"}</span>
+                          </button>
+                        )}
+                        {req.status === "on_the_way" && (
+                          <button
+                            type="button"
+                            onClick={() => updateRequestStatus(req.id, "completed")}
+                            className="inline-flex items-center gap-1 rounded-[10px] bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>{isStaffAr ? "تم التسليم للغرفة" : "Delivered"}</span>
+                          </button>
+                        )}
+                      </>
+                    ) : isUpsellApproval ? (
                       <>
                         <button
                           type="button"
@@ -347,7 +754,8 @@ export function LiveCommandCenter({
                             <span>{isStaffAr ? "قبول وتجهيز" : "Accept"}</span>
                           </button>
                         )}
-                        {req.status === "in_progress" && (
+                        {(req.status === "in_progress" ||
+                          req.status === "ready_for_delivery") && (
                           <button
                             type="button"
                             onClick={() => updateRequestStatus(req.id, "on_the_way")}
@@ -359,6 +767,7 @@ export function LiveCommandCenter({
                         )}
                         {(req.status === "received" ||
                           req.status === "in_progress" ||
+                          req.status === "ready_for_delivery" ||
                           req.status === "on_the_way") && (
                           <button
                             type="button"

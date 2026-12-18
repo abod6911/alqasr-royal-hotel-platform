@@ -27,7 +27,12 @@ export function App() {
             <Routes>
               <Route path="/" element={<RootRouteGate />} />
               <Route path="/room/:roomNumber" element={<GuestPortalPage />} />
-              <Route path="/admin" element={<AdminDashboardPage />} />
+              <Route path="/admin" element={<AdminDashboardPage key="admin" />} />
+              <Route path="/kitchen" element={<AdminDashboardPage key="kitchen" lockedRole="kitchen" />} />
+              <Route path="/room-service" element={<AdminDashboardPage key="room_service" lockedRole="room_service" />} />
+              <Route path="/reception" element={<AdminDashboardPage key="reception" lockedRole="reception" />} />
+              <Route path="/housekeeping" element={<AdminDashboardPage key="housekeeping" lockedRole="housekeeping" />} />
+              <Route path="/maintenance" element={<AdminDashboardPage key="maintenance" lockedRole="maintenance" />} />
               <Route path="/super-admin" element={<SuperAdminPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

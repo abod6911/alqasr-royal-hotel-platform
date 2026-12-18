@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS guest_requests (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   room_number TEXT NOT NULL REFERENCES rooms(room_number) ON DELETE CASCADE,
   kind TEXT NOT NULL,
-  department TEXT NOT NULL CHECK (department IN ('kitchen', 'housekeeping', 'maintenance', 'reception')),
+  department TEXT NOT NULL CHECK (department IN ('kitchen', 'room_service', 'housekeeping', 'maintenance', 'reception')),
   status TEXT NOT NULL DEFAULT 'received',
   title JSONB NOT NULL,
   original_lang TEXT NOT NULL,

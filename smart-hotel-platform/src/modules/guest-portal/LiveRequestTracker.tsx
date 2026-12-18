@@ -15,6 +15,7 @@ const STANDARD_STEPS: RequestStatus[] = [
 
 function getStepIndex(status: RequestStatus): number {
   if (status === "approved") return 3;
+  if (status === "ready_for_delivery") return 2;
   if (status === "declined") return -1;
   return STANDARD_STEPS.indexOf(status);
 }
@@ -68,6 +69,11 @@ export function LiveRequestTracker({ requests }: LiveRequestTrackerProps) {
                       <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
                         {t(`dept.${req.department}`)}
                       </span>
+                      {req.status === "ready_for_delivery" && (
+                        <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                          {t("tracker.ready_for_delivery")}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <span className="shrink-0 text-[11px] font-medium text-[var(--text-muted)]">

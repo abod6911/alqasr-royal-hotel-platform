@@ -1,13 +1,16 @@
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { Award, Check, Palette, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Award, Check, Copy, ExternalLink, KeyRound, Lock, Palette, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { STAFF_ROLE_CONFIG, STAFF_ROLE_ORDER } from "../../config/staffRoles";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { sha256Hex } from "../../services/securityService";
 import type {
   BreakfastMode,
   CardRadiusStyle,
   CityPlaceCategory,
   FontStylePreset,
+  StaffRole,
   ThemePreset,
 } from "../../types/hotel";
 
@@ -55,6 +58,45 @@ export function CmsManager() {
   const [newFaqEnQ, setNewFaqEnQ] = useState("");
   const [newFaqArA, setNewFaqArA] = useState("");
   const [newFaqEnA, setNewFaqEnA] = useState("");
+
+  // Isolated Department Portals & Passcode state
+  const [rolePinDrafts, setRolePinDrafts] = useState<Partial<Record<StaffRole, string>>>({});
+  const [savedRolePin, setSavedRolePin] = useState<StaffRole | null>(null);
+  const [copiedRoleRoute, setCopiedRoleRoute] = useState<StaffRole | null>(null);
+
+  const handleSaveRolePin = async (roleKey: StaffRole) => {
+    const cleanPin = (rolePinDrafts[roleKey] ?? "").replace(/\D/g, "").slice(0, 8);
+    if (cleanPin.length < 4) return;
+    const hash = await sha256Hex(cleanPin);
+    updateSettings({
+      rolePasscodeHashes: {
+        ...state.settings.rolePasscodeHashes,
+        [roleKey]: hash,
+      },
+      ...(roleKey === "manager" ? { staffPasscodeHash: hash } : {}),
+    });
+    setRolePinDrafts((prev) => ({ ...prev, [roleKey]: "" }));
+    setSavedRolePin(roleKey);
+    flashSaved();
+    window.setTimeout(() => {
+      setSavedRolePin((curr) => (curr === roleKey ? null : curr));
+    }, 2000);
+  };
+
+  const handleCopyPortalUrl = async (roleKey: StaffRole) => {
+    const route = STAFF_ROLE_CONFIG[roleKey].route;
+    const fullUrl =
+      typeof window !== "undefined" ? `${window.location.origin}${route}` : route;
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+    } catch {
+      // Ignore clipboard fallback
+    }
+    setCopiedRoleRoute(roleKey);
+    window.setTimeout(() => {
+      setCopiedRoleRoute((curr) => (curr === roleKey ? null : curr));
+    }, 1800);
+  };
 
   const flashSaved = () => {
     setSavedNotice(true);
@@ -636,6 +678,121 @@ export function CmsManager() {
               }}
               className="h-5 w-5 accent-[var(--accent-primary)]"
             />
+          </div>
+
+          {/* Isolated Department Portals & Passcodes Manager */}
+          <div className="md:col-span-2 mt-2 space-y-3 border-t border-[var(--border-hairline)] pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-[12px] bg-[var(--accent-soft)] text-[var(--accent-gold)]">
+                  <Lock className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                    {isAr
+                      ? "بوابات الأقسام المستقلة ورموز الدخول"
+                      : "Isolated Department Portals & Passcodes"}
+                  </h3>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    {isAr
+                      ? "أرسل لكل قسم رابطه الخاص ورمزه السري فقط — لا يمكن لأي موظف التبديل إلى المدير أو رؤية أقسام أخرى."
+                      : "Share each department its own isolated URL & PIN — staff cannot switch to Manager or see other departments."}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-2.5 md:grid-cols-2">
+              {STAFF_ROLE_ORDER.map((roleKey) => {
+                const cfg = STAFF_ROLE_CONFIG[roleKey];
+                const draft = rolePinDrafts[roleKey] ?? "";
+                const canSave = draft.replace(/\D/g, "").length >= 4;
+                const justSaved = savedRolePin === roleKey;
+                const justCopied = copiedRoleRoute === roleKey;
+                return (
+                  <div
+                    key={roleKey}
+                    className="rounded-[16px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span
+                          className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${cfg.badgeBgClass} ${cfg.accentTextClass}`}
+                        >
+                          {isAr ? cfg.ar : cfg.en}
+                        </span>
+                        <p className="mt-1 font-mono text-[11px] text-[var(--text-muted)]" dir="ltr">
+                          {cfg.route}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyPortalUrl(roleKey)}
+                          className="inline-flex items-center gap-1 rounded-[9px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11px] font-semibold"
+                        >
+                          {justCopied ? (
+                            <Check className="h-3 w-3 text-emerald-500" />
+                          ) : (
+                            <Copy className="h-3 w-3" />
+                          )}
+                          <span>{justCopied ? (isAr ? "نُسخ" : "Copied") : isAr ? "نسخ" : "Copy"}</span>
+                        </button>
+                        <a
+                          href={cfg.route}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center rounded-[9px] border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          title={isAr ? "فتح البوابة" : "Open portal"}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <KeyRound className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          dir="ltr"
+                          maxLength={8}
+                          value={draft}
+                          onChange={(e) =>
+                            setRolePinDrafts((prev) => ({
+                              ...prev,
+                              [roleKey]: e.target.value.replace(/\D/g, "").slice(0, 8),
+                            }))
+                          }
+                          placeholder={
+                            isAr ? "رمز جديد (4-8 أرقام)" : "New PIN (4-8 digits)"
+                          }
+                          className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] py-1.5 ps-8 pe-2.5 font-mono text-xs outline-none"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!canSave}
+                        onClick={() => handleSaveRolePin(roleKey)}
+                        className="btn-primary shrink-0 rounded-[10px] px-3 py-1.5 text-xs font-bold disabled:opacity-40"
+                      >
+                        {justSaved ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Check className="h-3.5 w-3.5" />
+                            <span>{isAr ? "تم" : "Saved"}</span>
+                          </span>
+                        ) : isAr ? (
+                          "تحديث الرمز"
+                        ) : (
+                          "Update PIN"
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}

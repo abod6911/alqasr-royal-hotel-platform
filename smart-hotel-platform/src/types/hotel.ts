@@ -31,11 +31,15 @@ export type StaffRole =
   | "manager"
   | "reception"
   | "kitchen"
+  | "room_service"
   | "housekeeping"
   | "maintenance";
 
+export type RolePasscodeHashes = Record<StaffRole, string>;
+
 export type RequestDepartment =
   | "kitchen"
+  | "room_service"
   | "housekeeping"
   | "maintenance"
   | "reception";
@@ -43,6 +47,7 @@ export type RequestDepartment =
 export type RequestStatus =
   | "received"
   | "in_progress"
+  | "ready_for_delivery"
   | "on_the_way"
   | "completed"
   | "approved"
@@ -238,6 +243,7 @@ export interface HotelSettings {
   galleryImages: string[];
   superAdminPasscode: string;
   staffPasscodeHash: string;
+  rolePasscodeHashes: RolePasscodeHashes;
   superAdminPasscodeHash: string;
 }
 

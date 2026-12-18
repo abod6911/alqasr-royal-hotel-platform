@@ -7,6 +7,8 @@
  * - Strict XSS & URL protocol sanitization
  */
 
+import type { StaffRole } from "../types/hotel";
+
 const RATE_LIMIT_KEY = "smart_hotel_rate_limits_v1";
 const LOCKOUT_KEY = "smart_hotel_auth_lockouts_v1";
 const SESSION_PREFIX = "smart_hotel_session_v1_";
@@ -115,7 +117,11 @@ export function clearRateLimitsForDemo(): void {
   }
 }
 
-export type AuthScope = "admin" | "super_admin" | "room_pin";
+export type AuthScope = "admin" | "super_admin" | "room_pin" | `staff_${StaffRole}`;
+
+export function getRoleAuthScope(role: StaffRole): AuthScope {
+  return `staff_${role}`;
+}
 
 export function checkAuthLockout(scope: AuthScope): {
   locked: boolean;
