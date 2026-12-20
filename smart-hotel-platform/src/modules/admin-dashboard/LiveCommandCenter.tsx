@@ -36,6 +36,7 @@ interface LiveCommandCenterProps {
   role: StaffRole;
   staffLang: "ar" | "en";
   soundEnabled: boolean;
+  initialDeptFilter?: RequestDepartment | "all";
 }
 
 const DEPT_TABS: Array<{ key: RequestDepartment | "all"; ar: string; en: string }> = [
@@ -64,6 +65,7 @@ export function LiveCommandCenter({
   role,
   staffLang,
   soundEnabled,
+  initialDeptFilter = "all",
 }: LiveCommandCenterProps) {
   const { state, updateRequestStatus } = useHotelStore();
   const { loc, t } = useLanguage();
@@ -71,7 +73,7 @@ export function LiveCommandCenter({
   const roleConfig = STAFF_ROLE_CONFIG[role];
   const isManager = roleConfig.canViewAllDepartments;
 
-  const [deptFilter, setDeptFilter] = useState<RequestDepartment | "all">("all");
+  const [deptFilter, setDeptFilter] = useState<RequestDepartment | "all">(initialDeptFilter);
   const [statusFilter, setStatusFilter] = useState<"active" | "completed" | "all">("active");
   const [kitchenFilter, setKitchenFilter] = useState<KitchenFilter>("active");
   const [roomServiceFilter, setRoomServiceFilter] = useState<RoomServiceFilter>("active");
@@ -86,6 +88,12 @@ export function LiveCommandCenter({
   );
 
   const prevIdsRef = useRef<Set<string>>(new Set(roleRequests.map((r) => r.id)));
+
+  useEffect(() => {
+    if (isManager && initialDeptFilter) {
+      setDeptFilter(initialDeptFilter);
+    }
+  }, [isManager, initialDeptFilter]);
 
   useEffect(() => {
     const id = window.setInterval(() => setTick((n) => n + 1), 1000);

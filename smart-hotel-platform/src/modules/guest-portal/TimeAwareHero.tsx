@@ -6,6 +6,7 @@ import type { HotelSettings } from "../../types/hotel";
 interface TimeAwareHeroProps {
   settings: HotelSettings;
   roomNumber: string;
+  suiteName?: string;
   onGoDining: (category?: "breakfast" | "mains") => void;
   onGoUpsells: () => void;
 }
@@ -39,6 +40,7 @@ function formatCountdown(targetHour: number, targetMin: number): string {
 export function TimeAwareHero({
   settings,
   roomNumber,
+  suiteName,
   onGoDining,
   onGoUpsells,
 }: TimeAwareHeroProps) {
@@ -53,111 +55,110 @@ export function TimeAwareHero({
   const mode = getEffectiveMode(settings);
   const breakfastCountdown = formatCountdown(10, 30);
 
+  const badgeIcon =
+    mode === "morning" ? (
+      <Sun className="h-3.5 w-3.5 text-amber-300" />
+    ) : mode === "checkout" ? (
+      <Clock className="h-3.5 w-3.5 text-sky-300" />
+    ) : mode === "evening" ? (
+      <UtensilsCrossed className="h-3.5 w-3.5 text-amber-300" />
+    ) : (
+      <Moon className="h-3.5 w-3.5 text-amber-200" />
+    );
+
+  const badgeText =
+    mode === "morning"
+      ? t("hero.morningBadge")
+      : mode === "checkout"
+      ? t("hero.checkoutBadge")
+      : mode === "evening"
+      ? t("hero.eveningBadge")
+      : t("hero.nightBadge");
+
   return (
-    <section className="surface-card squircle-lg relative overflow-hidden p-5">
-      {mode === "morning" && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-              <Sun className="h-3.5 w-3.5" />
-              <span>{t("hero.morningBadge")}</span>
-            </span>
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              #{roomNumber}
-            </span>
-          </div>
+    <section className="squircle-lg relative overflow-hidden shadow-[var(--shadow-card)]">
+      {settings.heroImageUrl ? (
+        <img
+          src={settings.heroImageUrl}
+          alt={loc(settings.hotelName)}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      ) : (
+        <div className="absolute inset-0 bg-[#141416]" />
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/50 to-black/30" />
 
+      <div className="relative flex min-h-[192px] flex-col justify-between gap-4 p-5 text-white">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/16 px-3 py-1 text-[11px] font-semibold backdrop-blur-md">
+            {badgeIcon}
+            <span>{badgeText}</span>
+          </span>
+          <span className="rounded-full bg-black/35 px-2.5 py-1 font-mono text-[11px] font-bold backdrop-blur-md">
+            #{roomNumber}
+          </span>
+        </div>
+
+        <div className="space-y-3">
           <div>
-            <p className="text-xs text-[var(--text-muted)]">{t("hero.breakfastEndsIn")}</p>
-            <p className="mt-0.5 font-mono text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
-              {breakfastCountdown}
-            </p>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              {loc(settings.breakfastLocation)} • {settings.breakfastHours}
-            </p>
+            {suiteName && (
+              <p className="text-[11px] font-medium text-white/75">{suiteName}</p>
+            )}
+
+            {mode === "morning" ? (
+              <div className="mt-0.5 flex items-baseline gap-2.5">
+                <span className="font-mono text-2xl font-bold tracking-tight tabular-nums">
+                  {breakfastCountdown}
+                </span>
+                <span className="text-xs text-white/80">
+                  {t("hero.breakfastEndsIn")}
+                </span>
+              </div>
+            ) : (
+              <h2 className="mt-0.5 text-xl font-bold tracking-tight">
+                {mode === "checkout"
+                  ? t("hero.needExtraTime")
+                  : mode === "evening"
+                  ? t("hero.eveningTitle")
+                  : t("hero.nightTitle")}
+              </h2>
+            )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => onGoDining("breakfast")}
-            className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[14px] px-4 py-3 text-sm font-semibold"
-          >
-            <Coffee className="h-4 w-4" />
-            <span>{t("hero.orderCoffee")}</span>
-          </button>
-        </div>
-      )}
+          {mode === "morning" && (
+            <button
+              type="button"
+              onClick={() => onGoDining("breakfast")}
+              className="btn-tactile inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#141416] shadow-md hover:bg-white/95"
+            >
+              <Coffee className="h-3.5 w-3.5" />
+              <span>{t("hero.orderCoffee")}</span>
+            </button>
+          )}
 
-      {mode === "checkout" && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-500/15 px-3 py-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400">
+          {mode === "checkout" && (
+            <button
+              type="button"
+              onClick={onGoUpsells}
+              className="btn-tactile inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#141416] shadow-md hover:bg-white/95"
+            >
               <Clock className="h-3.5 w-3.5" />
-              <span>{t("hero.checkoutBadge")}</span>
-            </span>
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              #{roomNumber}
-            </span>
-          </div>
+              <span>{t("hero.requestLateCheckout")}</span>
+            </button>
+          )}
 
-          <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
-            {t("hero.needExtraTime")}
-          </h2>
-
-          <button
-            type="button"
-            onClick={onGoUpsells}
-            className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[14px] px-4 py-3 text-sm font-semibold"
-          >
-            <Clock className="h-4 w-4" />
-            <span>{t("hero.requestLateCheckout")}</span>
-          </button>
-        </div>
-      )}
-
-      {mode === "evening" && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/15 px-3 py-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">
+          {mode === "evening" && (
+            <button
+              type="button"
+              onClick={() => onGoDining("mains")}
+              className="btn-tactile inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#141416] shadow-md hover:bg-white/95"
+            >
               <UtensilsCrossed className="h-3.5 w-3.5" />
-              <span>{t("hero.eveningBadge")}</span>
-            </span>
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              #{roomNumber}
-            </span>
-          </div>
-
-          <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
-            {t("hero.eveningTitle")}
-          </h2>
-
-          <button
-            type="button"
-            onClick={() => onGoDining("mains")}
-            className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[14px] px-4 py-3 text-sm font-semibold"
-          >
-            <UtensilsCrossed className="h-4 w-4" />
-            <span>{t("hero.browseDinner")}</span>
-          </button>
+              <span>{t("hero.browseDinner")}</span>
+            </button>
+          )}
         </div>
-      )}
-
-      {mode === "night" && (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-semibold text-[var(--text-primary)]">
-              <Moon className="h-3.5 w-3.5" />
-              <span>{t("hero.nightBadge")}</span>
-            </span>
-            <span className="text-xs font-medium text-[var(--text-muted)]">
-              #{roomNumber}
-            </span>
-          </div>
-          <h2 className="text-lg font-bold tracking-tight text-[var(--text-primary)]">
-            {t("hero.nightTitle")}
-          </h2>
-        </div>
-      )}
+      </div>
     </section>
   );
 }

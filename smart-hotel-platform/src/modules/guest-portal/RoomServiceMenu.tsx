@@ -479,7 +479,7 @@ export function RoomServiceMenu({
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 40, opacity: 0, scale: 0.92 }}
             transition={{ type: "spring", stiffness: 420, damping: 28 }}
-            className="pointer-events-none fixed inset-x-0 bottom-32 z-30 flex justify-center px-4"
+            className="pointer-events-none fixed inset-x-0 bottom-24 z-30 flex justify-center px-4"
           >
             <motion.button
               ref={cartBarRef}

@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { ArrowUpRight, Clock, Crown, Gift } from "lucide-react";
 import { useLanguage } from "../../contexts/LanguageContext";
 import type { UpsellOffer } from "../../types/hotel";
@@ -8,19 +9,59 @@ interface UpsellsHubProps {
   onRequestUpsell: (offer: UpsellOffer) => void;
 }
 
+type UpsellFilter = "all" | "stay" | "upgrades" | "services";
+
 export function UpsellsHub({
   upsells,
   currency,
   onRequestUpsell,
 }: UpsellsHubProps) {
-  const { loc, t } = useLanguage();
-  const activeOffers = upsells.filter((u) => u.available);
+  const { loc, t, lang } = useLanguage();
+  const isAr = lang === "ar";
+  const [filter, setFilter] = useState<UpsellFilter>("all");
+
+  const activeOffers = useMemo(() => {
+    return upsells.filter((u) => {
+      if (!u.available) return false;
+      if (filter === "stay") {
+        return u.category === "late_checkout" || u.category === "stay_extension";
+      }
+      if (filter === "upgrades") return u.category === "room_upgrade";
+      if (filter === "services") {
+        return u.category === "occasion_package" || u.category === "paid_service";
+      }
+      return true;
+    });
+  }, [upsells, filter]);
+
+  const filters: Array<{ key: UpsellFilter; ar: string; en: string }> = [
+    { key: "all", ar: "الكل", en: "All" },
+    { key: "stay", ar: "المغادرة والإقامة", en: "Stay & Checkout" },
+    { key: "upgrades", ar: "الترقيات", en: "Upgrades" },
+    { key: "services", ar: "خدمات خاصة", en: "Services" },
+  ];
 
   return (
-    <section className="space-y-3">
-      <h3 className="text-sm font-bold text-[var(--text-primary)]">
-        {t("upsells.title")}
-      </h3>
+    <section className="space-y-3.5">
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {filters.map((f) => {
+          const active = filter === f.key;
+          return (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFilter(f.key)}
+              className={`btn-tactile shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold ${
+                active
+                  ? "btn-primary shadow-xs"
+                  : "surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {isAr ? f.ar : f.en}
+            </button>
+          );
+        })}
+      </div>
 
       <div className="space-y-2.5">
         {activeOffers.map((offer) => {
@@ -40,11 +81,11 @@ export function UpsellsHub({
                 <img
                   src={offer.imageUrl}
                   alt={loc(offer.title)}
-                  className="h-14 w-14 shrink-0 rounded-[14px] bg-[var(--bg-muted)] object-cover"
+                  className="h-16 w-16 shrink-0 rounded-[14px] bg-[var(--bg-muted)] object-cover"
                 />
               ) : (
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-soft)] text-[var(--accent-gold)]">
-                  <Icon className="h-5 w-5" />
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-soft)] text-[var(--accent-gold)]">
+                  <Icon className="h-6 w-6" />
                 </div>
               )}
 
@@ -60,7 +101,11 @@ export function UpsellsHub({
                   )}
                 </div>
 
-                <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">
+                  {loc(offer.description)}
+                </p>
+
+                <div className="mt-2.5 flex items-center justify-between gap-2">
                   <div className="flex items-baseline gap-2">
                     <span className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
                       {offer.price} {currency}

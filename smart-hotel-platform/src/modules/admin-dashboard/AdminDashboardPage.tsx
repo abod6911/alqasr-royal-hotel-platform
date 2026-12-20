@@ -9,10 +9,12 @@ import {
   Globe,
   KeyRound,
   Languages,
+  LayoutDashboard,
   Lock,
   LogOut,
   Menu,
   PackageX,
+  QrCode,
   Settings2,
   ShieldCheck,
   Sparkles,
@@ -41,11 +43,13 @@ import {
   recordAuthFailure,
   verifyPasscodeHash,
 } from "../../services/securityService";
-import type { StaffRole } from "../../types/hotel";
+import type { RequestDepartment, StaffRole } from "../../types/hotel";
 import { AnalyticsView } from "./AnalyticsView";
 import { CmsManager } from "./CmsManager";
 import { KitchenStockManager } from "./KitchenStockManager";
 import { LiveCommandCenter } from "./LiveCommandCenter";
+import { ManagerOverview } from "./ManagerOverview";
+import { QrCodeStudio } from "./QrCodeStudio";
 import { RoomStatusGrid } from "./RoomStatusGrid";
 import { WebsiteModuleTab } from "./WebsiteModuleTab";
 
@@ -82,6 +86,7 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
   const [authError, setAuthError] = useState("");
 
   const [activeTab, setActiveTab] = useState<AdminTab>(roleConfig.allowedTabs[0]);
+  const [managerDeptFocus, setManagerDeptFocus] = useState<RequestDepartment | "all">("all");
   const [staffLang, setStaffLang] = useState<"ar" | "en">(isAr ? "ar" : "en");
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -348,10 +353,20 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
     badge?: number | "locked";
   }> = [
     {
+      id: "overview",
+      icon: LayoutDashboard,
+      label: t("admin.tabOverview"),
+    },
+    {
       id: "requests",
       icon: activeRole === "kitchen" ? ChefHat : activeRole === "room_service" ? ConciergeBell : Bell,
       label: requestsTabLabel,
       badge: pendingCount > 0 ? pendingCount : undefined,
+    },
+    {
+      id: "qr_studio",
+      icon: QrCode,
+      label: t("admin.tabQrStudio"),
     },
     {
       id: "kitchen_stock",
@@ -389,7 +404,7 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
     <div className="min-h-dvh bg-[var(--bg-canvas)] pb-24">
       <div className="mx-auto flex max-w-[1440px]">
         {/* Desktop Sidebar */}
-        <aside className="hidden w-64 shrink-0 border-e border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 pb-16 lg:flex lg:min-h-dvh lg:flex-col lg:justify-between">
+        <aside className="print-hidden hidden w-64 shrink-0 border-e border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 pb-16 lg:flex lg:min-h-dvh lg:flex-col lg:justify-between">
           <div>
             <div className="px-2 pb-5">
               <span className="font-editorial text-xl font-bold tracking-wider text-[var(--accent-gold)]">
@@ -516,7 +531,7 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
 
         {/* Main Content Area */}
         <div className="min-w-0 flex-1">
-          <header className="surface-glass sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
+          <header className="print-hidden surface-glass sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
             <div className="flex items-center gap-2.5">
               {navItems.length > 1 && (
                 <button
@@ -592,7 +607,7 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
           </header>
 
           {mobileNavOpen && navItems.length > 1 && (
-            <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 lg:hidden">
+            <div className="print-hidden border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 lg:hidden">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {navItems.map((item) => {
                   const Icon = item.icon;
@@ -623,13 +638,27 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
           )}
 
           <main className="p-4 sm:p-6">
+            {safeActiveTab === "overview" &&
+              roleConfig.allowedTabs.includes("overview") && (
+                <ManagerOverview
+                  onNavigateTab={(tab, deptFilter) => {
+                    if (deptFilter) setManagerDeptFocus(deptFilter);
+                    handleSelectTab(tab);
+                  }}
+                />
+              )}
             {safeActiveTab === "requests" &&
               roleConfig.allowedTabs.includes("requests") && (
                 <LiveCommandCenter
                   role={activeRole}
                   staffLang={staffLang}
                   soundEnabled={soundEnabled}
+                  initialDeptFilter={activeRole === "manager" ? managerDeptFocus : "all"}
                 />
+              )}
+            {safeActiveTab === "qr_studio" &&
+              roleConfig.allowedTabs.includes("qr_studio") && (
+                <QrCodeStudio role={activeRole} />
               )}
             {safeActiveTab === "kitchen_stock" &&
               roleConfig.allowedTabs.includes("kitchen_stock") && (

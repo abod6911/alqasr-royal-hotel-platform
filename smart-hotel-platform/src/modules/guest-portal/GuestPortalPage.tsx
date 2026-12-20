@@ -1,14 +1,21 @@
-import { useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  BedDouble,
+  Bell,
   CheckCircle2,
+  Clock,
   Compass,
   ConciergeBell,
+  Crown,
+  Headphones,
   Home,
-  Lock,
   UtensilsCrossed,
+  Wifi,
   Wrench,
 } from "lucide-react";
 import { useFeatureFlags } from "../../contexts/FeatureFlagsContext";
@@ -31,7 +38,26 @@ import { TimeAwareHero } from "./TimeAwareHero";
 import { UpsellsHub } from "./UpsellsHub";
 import { WifiQuickCard } from "./WifiQuickCard";
 
-type GuestTab = "home" | "dining" | "requests" | "concierge";
+type GuestSection =
+  | "home"
+  | "dining"
+  | "services"
+  | "maintenance"
+  | "upgrades"
+  | "wifi"
+  | "orders"
+  | "guide";
+
+const VALID_SECTIONS = new Set<GuestSection>([
+  "home",
+  "dining",
+  "services",
+  "maintenance",
+  "upgrades",
+  "wifi",
+  "orders",
+  "guide",
+]);
 
 function resolveUpsellDepartment(offer: UpsellOffer): RequestDepartment {
   if (offer.id === "up-laundry" || offer.id === "up-occasion-decor") {
@@ -41,18 +67,25 @@ function resolveUpsellDepartment(offer: UpsellOffer): RequestDepartment {
 }
 
 export function GuestPortalPage() {
-  const { roomNumber = "204" } = useParams();
+  const { roomNumber = "204", section } = useParams();
+  const navigate = useNavigate();
   const { state, submitRequest } = useHotelStore();
   const { isEnabled } = useFeatureFlags();
   const { lang, setLang, t, loc } = useLanguage();
+  const isAr = lang === "ar";
 
-  const [activeTab, setActiveTab] = useState<GuestTab>("home");
+  const activeSection: GuestSection =
+    section && VALID_SECTIONS.has(section as GuestSection)
+      ? (section as GuestSection)
+      : "home";
+
   const [diningInitialCategory, setDiningInitialCategory] = useState<
     MenuCategoryKey | "buffet" | "all" | undefined
   >(undefined);
   const [toast, setToast] = useState<{ msg: string; kind: "success" | "error" } | null>(
     null
   );
+  const [supportOpen, setSupportOpen] = useState(false);
   const [pinVerified, setPinVerified] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
@@ -61,9 +94,34 @@ export function GuestPortalPage() {
     return state.rooms.find((r) => r.roomNumber === roomNumber) ?? state.rooms[0];
   }, [state.rooms, roomNumber]);
 
+  const category = useMemo(() => {
+    return state.categories.find((c) => c.id === room.categoryId);
+  }, [state.categories, room.categoryId]);
+
   const roomRequests = useMemo(() => {
     return state.requests.filter((req) => req.roomNumber === room.roomNumber);
   }, [state.requests, room.roomNumber]);
+
+  const activeOrdersCount = useMemo(() => {
+    return roomRequests.filter(
+      (req) =>
+        req.status !== "completed" &&
+        req.status !== "approved" &&
+        req.status !== "declined"
+    ).length;
+  }, [roomRequests]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [activeSection]);
+
+  const goSection = (next: GuestSection) => {
+    if (next === "home") {
+      navigate(`/room/${room.roomNumber}`);
+    } else {
+      navigate(`/room/${room.roomNumber}/${next}`);
+    }
+  };
 
   const requirePinCheck =
     (isEnabled("enableRoomPinSecurity") || state.settings.requirePinForPaidOrders) &&
@@ -71,7 +129,7 @@ export function GuestPortalPage() {
 
   const showToast = (msg: string, kind: "success" | "error" = "success") => {
     setToast({ msg, kind });
-    window.setTimeout(() => setToast(null), 3400);
+    window.setTimeout(() => setToast(null), 3200);
   };
 
   const handleOutcomeError = (outcome: SubmitRequestOutcome) => {
@@ -176,7 +234,7 @@ export function GuestPortalPage() {
     }
 
     if (allOk) {
-      setActiveTab("home");
+      goSection("orders");
       showToast(t("dining.orderSent"), "success");
     }
     return allOk;
@@ -200,47 +258,147 @@ export function GuestPortalPage() {
         handleOutcomeError(outcome);
         return;
       }
-      setActiveTab("home");
+      goSection("orders");
       showToast(`${t("requests.sentTo")} ${t(`dept.${department}`)}`, "success");
     });
   };
 
+  const sectionTitleMap: Record<Exclude<GuestSection, "home">, string> = {
+    dining: t("nav.dining"),
+    services: t("guest.servicesHub"),
+    maintenance: t("requests.maintTitle"),
+    upgrades: t("upsells.title"),
+    wifi: t("guest.wifiTitle"),
+    orders: t("guest.myOrders"),
+    guide: t("nav.concierge"),
+  };
+
+  const showUpsells = isEnabled("enableUpsellsModule");
+
+  const homeTiles: Array<{
+    id: string;
+    icon: typeof UtensilsCrossed;
+    title: string;
+    subtitle: string;
+    tint: string;
+    onClick: () => void;
+  }> = [
+    {
+      id: "dining",
+      icon: UtensilsCrossed,
+      title: t("nav.dining"),
+      subtitle: t("guest.tileDiningSub"),
+      tint: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
+      onClick: () => {
+        setDiningInitialCategory("all");
+        goSection("dining");
+      },
+    },
+    {
+      id: "services",
+      icon: ConciergeBell,
+      title: t("guest.servicesHub"),
+      subtitle: t("guest.tileServicesSub"),
+      tint: "bg-sky-500/14 text-sky-600 dark:text-sky-400",
+      onClick: () => goSection("services"),
+    },
+    ...(showUpsells
+      ? [
+          {
+            id: "upgrades",
+            icon: Crown,
+            title: isAr ? "التمديد والترقيات" : "Upgrades",
+            subtitle: t("guest.tileUpgradesSub"),
+            tint: "bg-[var(--accent-soft)] text-[var(--accent-gold)]",
+            onClick: () => goSection("upgrades"),
+          },
+        ]
+      : []),
+    {
+      id: "maintenance",
+      icon: Wrench,
+      title: isAr ? "الصيانة" : "Care",
+      subtitle: t("guest.tileMaintSub"),
+      tint: "bg-orange-500/14 text-orange-600 dark:text-orange-400",
+      onClick: () => goSection("maintenance"),
+    },
+    {
+      id: "guide",
+      icon: Compass,
+      title: isAr ? "القبلة والدليل" : "Qibla & Guide",
+      subtitle: t("guest.tileGuideSub"),
+      tint: "bg-emerald-500/14 text-emerald-600 dark:text-emerald-400",
+      onClick: () => goSection("guide"),
+    },
+    {
+      id: "reception",
+      icon: Headphones,
+      title: t("dept.reception"),
+      subtitle: t("guest.tileReceptionSub"),
+      tint: "bg-indigo-500/14 text-indigo-600 dark:text-indigo-400",
+      onClick: () => setSupportOpen(true),
+    },
+  ];
+
+  const BackIcon = isAr ? ArrowRight : ArrowLeft;
+
   return (
-    <div className="min-h-dvh bg-[var(--bg-canvas)] pb-32">
-      {/* Mobile-First Sticky Glass Header */}
+    <div className="min-h-dvh bg-[var(--bg-canvas)] pb-28">
+      {/* Clean Sticky Glass Header */}
       <header className="surface-glass sticky top-0 z-30 border-b">
         <div className="mx-auto flex max-w-[480px] items-center justify-between gap-2 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {state.settings.logoImageUrl && (
-              <img
-                src={state.settings.logoImageUrl}
-                alt={loc(state.settings.hotelName)}
-                className="h-8 w-8 rounded-[10px] object-cover"
-              />
-            )}
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-editorial text-lg font-bold tracking-wider text-[var(--accent-gold)]">
-                  {state.settings.logoText}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--text-primary)]">
-                  <Lock className="h-3 w-3 text-emerald-500" />
-                  <span>#{room.roomNumber}</span>
-                </span>
+          {activeSection === "home" ? (
+            <div className="flex min-w-0 items-center gap-2.5">
+              {state.settings.logoImageUrl && (
+                <img
+                  src={state.settings.logoImageUrl}
+                  alt={loc(state.settings.hotelName)}
+                  className="h-8 w-8 rounded-[10px] object-cover"
+                />
+              )}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-editorial text-lg font-bold tracking-wider text-[var(--accent-gold)]">
+                    {state.settings.logoText}
+                  </span>
+                  <span className="inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[var(--text-primary)]">
+                    #{room.roomNumber}
+                  </span>
+                </div>
+                <p className="truncate text-[11px] text-[var(--text-muted)]">
+                  {loc(state.settings.hotelName)}
+                </p>
               </div>
-              <p className="truncate text-[11px] text-[var(--text-muted)]">
-                {loc(state.settings.hotelName)}
-              </p>
             </div>
-          </div>
+          ) : (
+            <div className="flex min-w-0 items-center gap-2.5">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.92 }}
+                onClick={() => goSection("home")}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
+                aria-label={t("guest.back")}
+              >
+                <BackIcon className="h-4 w-4" />
+              </motion.button>
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-bold text-[var(--text-primary)]">
+                  {sectionTitleMap[activeSection]}
+                </h1>
+                <p className="font-mono text-[10px] font-semibold text-[var(--text-muted)]">
+                  {t("common.room")} #{room.roomNumber}
+                </p>
+              </div>
+            </div>
+          )}
 
-          <div className="flex items-center gap-1 rounded-full bg-[var(--bg-muted)] p-0.5">
+          <div className="flex items-center gap-0.5 rounded-full bg-[var(--bg-muted)] p-0.5">
             {SUPPORTED_LANGUAGES.map((item) => (
               <button
                 key={item.code}
                 type="button"
                 onClick={() => setLang(item.code)}
-                className={`btn-tactile rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${
+                className={`btn-tactile rounded-full px-2 py-1 text-[10px] font-bold uppercase ${
                   lang === item.code
                     ? "btn-primary shadow-xs"
                     : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -279,90 +437,109 @@ export function GuestPortalPage() {
 
         <AnimatePresence mode="wait">
           <motion.div
-            key={activeTab}
+            key={activeSection}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ type: "spring", stiffness: 380, damping: 32 }}
             className="space-y-4"
           >
-            {activeTab === "home" && (
+            {/* HOME HUB — Calm, Spacious, 5-Star */}
+            {activeSection === "home" && (
               <>
                 <TimeAwareHero
                   settings={state.settings}
                   roomNumber={room.roomNumber}
+                  suiteName={category ? loc(category.name) : undefined}
                   onGoDining={(cat) => {
                     setDiningInitialCategory(cat);
-                    setActiveTab("dining");
+                    goSection("dining");
                   }}
-                  onGoUpsells={() => {
-                    const el = document.getElementById("guest-upsells-section");
-                    el?.scrollIntoView({ behavior: "smooth" });
-                  }}
+                  onGoUpsells={() => goSection("upgrades")}
                 />
 
-                <WifiQuickCard
-                  ssid={state.settings.wifiSsid}
-                  password={state.settings.wifiPassword}
-                  hotelName={loc(state.settings.hotelName)}
-                />
-
-                <LiveRequestTracker requests={roomRequests} />
-
+                {/* 2 Quick Status Cards */}
                 <div className="grid grid-cols-2 gap-2.5">
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.96 }}
-                    onClick={() => {
-                      setDiningInitialCategory("all");
-                      setActiveTab("dining");
-                    }}
-                    className="surface-card squircle-card flex items-center gap-3 p-3.5 text-start transition hover:bg-[var(--accent-soft)]"
+                    onClick={() => goSection("wifi")}
+                    className="surface-card squircle-card flex items-center gap-3 p-3.5 text-start transition hover:border-[var(--border-strong)]"
                   >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                      <UtensilsCrossed className="h-5 w-5" />
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent-soft)] text-[var(--text-primary)]">
+                      <Wifi className="h-4 w-4" />
                     </div>
-                    <div>
-                      <span className="block text-xs font-bold text-[var(--text-primary)]">
-                        {t("nav.dining")}
+                    <div className="min-w-0">
+                      <span className="block truncate text-xs font-bold text-[var(--text-primary)]">
+                        Wi-Fi
                       </span>
-                      <span className="text-[11px] text-[var(--text-muted)]">24/7</span>
+                      <span className="block truncate text-[10px] text-[var(--text-muted)]">
+                        {t("guest.quickConnect")}
+                      </span>
                     </div>
                   </motion.button>
 
                   <motion.button
                     type="button"
                     whileTap={{ scale: 0.96 }}
-                    onClick={() => setActiveTab("requests")}
-                    className="surface-card squircle-card flex items-center gap-3 p-3.5 text-start transition hover:bg-[var(--accent-soft)]"
+                    onClick={() => goSection("orders")}
+                    className="surface-card squircle-card flex items-center gap-3 p-3.5 text-start transition hover:border-[var(--border-strong)]"
                   >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-sky-500/15 text-sky-600 dark:text-sky-400">
-                      <ConciergeBell className="h-5 w-5" />
+                    <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-emerald-500/14 text-emerald-600 dark:text-emerald-400">
+                      <Bell className="h-4 w-4" />
+                      {activeOrdersCount > 0 && (
+                        <span className="absolute -end-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                          {activeOrdersCount}
+                        </span>
+                      )}
                     </div>
-                    <div>
-                      <span className="block text-xs font-bold text-[var(--text-primary)]">
-                        {t("nav.requests")}
+                    <div className="min-w-0">
+                      <span className="block truncate text-xs font-bold text-[var(--text-primary)]">
+                        {t("guest.myOrders")}
                       </span>
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        DND • {t("common.care")}
+                      <span className="block truncate text-[10px] text-[var(--text-muted)]">
+                        {activeOrdersCount > 0
+                          ? `${activeOrdersCount} ${t("guest.activeCount")}`
+                          : t("guest.noActiveOrders")}
                       </span>
                     </div>
                   </motion.button>
                 </div>
 
-                {isEnabled("enableUpsellsModule") && (
-                  <div id="guest-upsells-section">
-                    <UpsellsHub
-                      upsells={state.upsells}
-                      currency={state.settings.currency}
-                      onRequestUpsell={handleRequestUpsell}
-                    />
-                  </div>
-                )}
+                {/* Dedicated Pages Grid */}
+                <div className="grid grid-cols-2 gap-3">
+                  {homeTiles.map((tile) => {
+                    const Icon = tile.icon;
+                    return (
+                      <motion.button
+                        key={tile.id}
+                        type="button"
+                        whileTap={{ scale: 0.96 }}
+                        onClick={tile.onClick}
+                        className="surface-card squircle-card flex min-h-[118px] flex-col items-start justify-between p-4 text-start transition hover:border-[var(--border-strong)]"
+                      >
+                        <div
+                          className={`flex h-11 w-11 items-center justify-center rounded-[14px] ${tile.tint}`}
+                        >
+                          <Icon className="h-5 w-5" />
+                        </div>
+                        <div className="mt-3">
+                          <span className="block text-sm font-bold text-[var(--text-primary)]">
+                            {tile.title}
+                          </span>
+                          <span className="mt-0.5 block text-[11px] text-[var(--text-muted)]">
+                            {tile.subtitle}
+                          </span>
+                        </div>
+                      </motion.button>
+                    );
+                  })}
+                </div>
               </>
             )}
 
-            {activeTab === "dining" && (
+            {/* DEDICATED PAGE: Dining & Buffet */}
+            {activeSection === "dining" && (
               <RoomServiceMenu
                 menu={state.menu}
                 settings={state.settings}
@@ -371,14 +548,83 @@ export function GuestPortalPage() {
               />
             )}
 
-            {activeTab === "requests" && (
+            {/* DEDICATED PAGE: Suite Services (DND + Quick Requests) */}
+            {activeSection === "services" && (
               <QuickRequestsAndMaintenance
                 room={room}
+                mode="services"
                 onFeedback={(msg, kind) => showToast(msg, kind)}
               />
             )}
 
-            {activeTab === "concierge" && (
+            {/* DEDICATED PAGE: Maintenance */}
+            {activeSection === "maintenance" && (
+              <QuickRequestsAndMaintenance
+                room={room}
+                mode="maintenance"
+                onFeedback={(msg, kind) => showToast(msg, kind)}
+              />
+            )}
+
+            {/* DEDICATED PAGE: Upgrades & Extensions */}
+            {activeSection === "upgrades" && showUpsells && (
+              <UpsellsHub
+                upsells={state.upsells}
+                currency={state.settings.currency}
+                onRequestUpsell={handleRequestUpsell}
+              />
+            )}
+
+            {/* DEDICATED PAGE: Wi-Fi & Suite Info */}
+            {activeSection === "wifi" && (
+              <div className="space-y-4">
+                <WifiQuickCard
+                  ssid={state.settings.wifiSsid}
+                  password={state.settings.wifiPassword}
+                  hotelName={loc(state.settings.hotelName)}
+                  defaultShowQr
+                />
+
+                <section className="surface-card squircle-card grid grid-cols-2 gap-3 p-4">
+                  <div className="rounded-[14px] bg-[var(--bg-muted)]/70 p-3">
+                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                      <BedDouble className="h-3.5 w-3.5" />
+                      <span>{t("common.room")}</span>
+                    </div>
+                    <p className="mt-1 font-mono text-sm font-bold text-[var(--text-primary)]">
+                      #{room.roomNumber} • {isAr ? `طابق ${room.floor}` : `Floor ${room.floor}`}
+                    </p>
+                  </div>
+                  <div className="rounded-[14px] bg-[var(--bg-muted)]/70 p-3">
+                    <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                      <Clock className="h-3.5 w-3.5" />
+                      <span>{isAr ? "المغادرة" : "Checkout"}</span>
+                    </div>
+                    <p className="mt-1 font-mono text-sm font-bold text-[var(--text-primary)]">
+                      12:00 PM
+                    </p>
+                  </div>
+                  {category && (
+                    <div className="col-span-2 rounded-[14px] bg-[var(--bg-muted)]/70 p-3">
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {isAr ? "نوع الجناح" : "Suite Type"}
+                      </p>
+                      <p className="mt-0.5 text-sm font-bold text-[var(--text-primary)]">
+                        {loc(category.name)}
+                      </p>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+
+            {/* DEDICATED PAGE: My Live Orders */}
+            {activeSection === "orders" && (
+              <LiveRequestTracker requests={roomRequests} />
+            )}
+
+            {/* DEDICATED PAGE: Qibla, City Guide, Events & FAQ (Segmented) */}
+            {activeSection === "guide" && (
               <ConciergeInfoTab
                 roomNumber={room.roomNumber}
                 settings={state.settings}
@@ -388,7 +634,7 @@ export function GuestPortalPage() {
                 onFeedback={(msg, kind) => showToast(msg, kind)}
                 onOpenBuffet={() => {
                   setDiningInitialCategory("buffet");
-                  setActiveTab("dining");
+                  goSection("dining");
                 }}
               />
             )}
@@ -399,6 +645,9 @@ export function GuestPortalPage() {
       <HybridSupportSheet
         roomNumber={room.roomNumber}
         settings={state.settings}
+        open={supportOpen}
+        onOpenChange={setSupportOpen}
+        hideFloatingButton={activeSection === "home"}
         onFeedback={(msg, kind) => showToast(msg, kind)}
       />
 
@@ -418,24 +667,40 @@ export function GuestPortalPage() {
         }}
       />
 
-      {/* Spring-feel Bottom Tab Bar */}
-      <nav className="surface-glass fixed inset-x-0 bottom-14 z-30 mx-auto max-w-[460px] rounded-[22px] border px-2 py-1.5 shadow-[var(--shadow-float)]">
+      {/* Clean Bottom Floating Glass Dock */}
+      <nav className="surface-glass fixed inset-x-3 bottom-3 z-30 mx-auto max-w-[456px] rounded-[22px] border px-2 py-1.5 shadow-[var(--shadow-float)]">
         <div className="grid grid-cols-4 gap-1">
           {[
             { id: "home" as const, icon: Home, label: t("nav.home") },
-            { id: "dining" as const, icon: UtensilsCrossed, label: t("nav.dining") },
-            { id: "requests" as const, icon: Wrench, label: t("nav.requests") },
-            { id: "concierge" as const, icon: Compass, label: t("nav.concierge") },
+            {
+              id: "dining" as const,
+              icon: UtensilsCrossed,
+              label: isAr ? "المطعم" : "Dining",
+            },
+            {
+              id: "services" as const,
+              icon: ConciergeBell,
+              label: isAr ? "الخدمات" : "Services",
+            },
+            {
+              id: "orders" as const,
+              icon: Bell,
+              label: t("guest.myOrders"),
+              badge: activeOrdersCount > 0 ? activeOrdersCount : undefined,
+            },
           ].map((tab) => {
             const Icon = tab.icon;
-            const active = activeTab === tab.id;
+            const active = activeSection === tab.id;
             return (
               <motion.button
                 key={tab.id}
                 type="button"
                 whileTap={{ scale: 0.92 }}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-[16px] px-2 py-1 text-[11px] font-semibold transition ${
+                onClick={() => {
+                  if (tab.id === "dining") setDiningInitialCategory("all");
+                  goSection(tab.id);
+                }}
+                className={`relative flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-[16px] px-2 py-1 text-[11px] font-semibold transition ${
                   active
                     ? "btn-primary shadow-xs"
                     : "text-[var(--text-secondary)] hover:bg-[var(--accent-soft)]"
@@ -443,6 +708,15 @@ export function GuestPortalPage() {
               >
                 <Icon className="h-4 w-4" />
                 <span className="truncate">{tab.label}</span>
+                {tab.badge && (
+                  <span
+                    className={`absolute end-3 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold ${
+                      active ? "bg-white text-[#141416]" : "bg-red-500 text-white"
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
               </motion.button>
             );
           })}

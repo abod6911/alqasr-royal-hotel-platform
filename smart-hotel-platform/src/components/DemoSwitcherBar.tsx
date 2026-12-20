@@ -20,9 +20,9 @@ export function DemoSwitcherBar() {
   const { lang } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
 
-  if (!flags.enableDemoBar) return null;
+  if (!flags.enableDemoBar || location.pathname.startsWith("/room/")) return null;
 
   const isAr = lang === "ar";
   const path = location.pathname;
@@ -75,7 +75,7 @@ export function DemoSwitcherBar() {
 
   if (collapsed) {
     return (
-      <div className="fixed bottom-3 end-3 z-50">
+      <div className="print-hidden fixed bottom-3 end-3 z-50">
         <button
           type="button"
           onClick={() => setCollapsed(false)}
@@ -89,7 +89,7 @@ export function DemoSwitcherBar() {
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-2.5 z-50 flex justify-center px-3">
+    <div className="print-hidden pointer-events-none fixed inset-x-0 bottom-2.5 z-50 flex justify-center px-3">
       <div className="surface-glass pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full border px-2.5 py-1.5 shadow-[var(--shadow-float)]">
         <span className="hidden items-center gap-1.5 px-2 text-[11px] font-semibold tracking-wide text-[var(--text-muted)] uppercase sm:inline-flex">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />

@@ -1,7 +1,9 @@
 import type { GuestRequest, StaffRole } from "../types/hotel";
 
 export type AdminTab =
+  | "overview"
   | "requests"
+  | "qr_studio"
   | "kitchen_stock"
   | "rooms"
   | "cms"
@@ -42,7 +44,7 @@ export const STAFF_ROLE_CONFIG: Record<StaffRole, StaffRoleConfig> = {
     subtitleEn: "Full oversight across all departments, analytics & settings",
     badgeBgClass: "bg-[var(--accent-soft)]",
     accentTextClass: "text-[var(--accent-gold)]",
-    allowedTabs: ["requests", "kitchen_stock", "rooms", "cms", "analytics", "website"],
+    allowedTabs: ["overview", "requests", "qr_studio", "rooms", "kitchen_stock", "analytics", "cms", "website"],
     canViewAllDepartments: true,
     showFinancialAmounts: true,
     demoPin: "1234",
@@ -84,7 +86,7 @@ export const STAFF_ROLE_CONFIG: Record<StaffRole, StaffRoleConfig> = {
     subtitleEn: "Manage reception requests, upsell approvals & room grid",
     badgeBgClass: "bg-sky-500/15",
     accentTextClass: "text-sky-600 dark:text-sky-400",
-    allowedTabs: ["requests", "rooms"],
+    allowedTabs: ["requests", "rooms", "qr_studio"],
     canViewAllDepartments: false,
     showFinancialAmounts: true,
     demoPin: "4444",

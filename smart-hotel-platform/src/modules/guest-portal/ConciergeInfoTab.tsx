@@ -47,6 +47,15 @@ const CITY_CATEGORIES: Array<{
   { key: "landmark", ar: "معالم", en: "Landmarks", fr: "Sites", tr: "Mekanlar" },
 ];
 
+type GuideTab = "prayer" | "city" | "events" | "faq";
+
+const GUIDE_TABS: Array<{ key: GuideTab; ar: string; en: string; fr: string; tr: string }> = [
+  { key: "prayer", ar: "القبلة", en: "Qibla", fr: "Qibla", tr: "Kıble" },
+  { key: "city", ar: "المدينة", en: "City", fr: "Ville", tr: "Şehir" },
+  { key: "events", ar: "الفعاليات", en: "Events", fr: "Agenda", tr: "Etkinlik" },
+  { key: "faq", ar: "الأسئلة", en: "FAQ", fr: "FAQ", tr: "SSS" },
+];
+
 export function ConciergeInfoTab({
   roomNumber,
   settings,
@@ -59,6 +68,7 @@ export function ConciergeInfoTab({
   const { submitRequest } = useHotelStore();
   const { t, loc, lang } = useLanguage();
 
+  const [guideTab, setGuideTab] = useState<GuideTab>("prayer");
   const [faqQuery, setFaqQuery] = useState("");
   const [openFaqId, setOpenFaqId] = useState<string | null>(faqs[0]?.id ?? null);
   const [cityFilter, setCityFilter] = useState<CityPlaceCategory | "all">("all");
@@ -117,107 +127,134 @@ export function ConciergeInfoTab({
 
   return (
     <div className="space-y-4">
-      {/* Breakfast & Buffet quick shortcut into Dining Buffet Fly-to-Cart */}
-      {settings.breakfastMode !== "none" && (
-        <section className="surface-card squircle-card p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                <Coffee className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                  {t("concierge.breakfast")}
-                </h3>
-                <p className="text-xs text-[var(--text-muted)]">
-                  {settings.breakfastHours} • {loc(settings.breakfastLocation)}
-                </p>
-              </div>
-            </div>
+      {/* Segmented Single-View Switcher */}
+      <div className="grid grid-cols-4 gap-1 rounded-full bg-[var(--bg-muted)] p-1">
+        {GUIDE_TABS.map((tab) => {
+          const active = guideTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setGuideTab(tab.key)}
+              className={`btn-tactile rounded-full py-2 text-xs font-semibold transition ${
+                active
+                  ? "btn-primary shadow-xs"
+                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              }`}
+            >
+              {tab[lang] || tab.en}
+            </button>
+          );
+        })}
+      </div>
 
-            {!settings.buffetAvailable ? (
-              <span className="shrink-0 rounded-full bg-red-500/12 px-2.5 py-1 text-[10px] font-bold text-red-600 dark:text-red-400">
-                {t("dining.buffetPaused")}
-              </span>
-            ) : (
-              <span className="shrink-0 rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                {settings.breakfastMode === "free_buffet"
-                  ? t("common.free")
-                  : `${settings.breakfastPrice} ${settings.currency}`}
-              </span>
-            )}
-          </div>
-
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            disabled={!settings.buffetAvailable}
-            onClick={onOpenBuffet}
-            className="btn-primary mt-3 w-full rounded-[12px] py-2.5 text-xs font-bold disabled:opacity-45"
-          >
-            {settings.buffetAvailable ? t("dining.buffetTitle") : t("dining.buffetPaused")}
-          </motion.button>
-        </section>
+      {/* Prayer & Qibla */}
+      {guideTab === "prayer" && (
+        <QiblaCompassCard
+          defaultLat={settings.latitude}
+          defaultLng={settings.longitude}
+        />
       )}
 
-      {/* Real Astronomical / Live API Prayer Times & Real Qibla Compass */}
-      <QiblaCompassCard
-        defaultLat={settings.latitude}
-        defaultLng={settings.longitude}
-      />
-
-      {/* Hotel Events */}
-      <section className="surface-card squircle-card p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <CalendarDays className="h-4 w-4 text-[var(--accent-gold)]" />
-          <h3 className="text-sm font-bold text-[var(--text-primary)]">
-            {t("concierge.events")}
-          </h3>
-        </div>
-        <div className="space-y-2.5">
-          {events.map((ev) => {
-            const reserved = Boolean(reservedEventIds[ev.id]);
-            return (
-              <div
-                key={ev.id}
-                className="flex items-center justify-between gap-3 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 p-3"
-              >
-                <div className="min-w-0">
-                  <span className="block truncate text-xs font-bold text-[var(--text-primary)]">
-                    {loc(ev.title)}
-                  </span>
-                  <span className="mt-0.5 block text-[11px] text-[var(--text-muted)]">
-                    {loc(ev.dayTag)} • {ev.timeLabel} • {loc(ev.location)}
-                  </span>
+      {/* Hotel Events + Breakfast Shortcut */}
+      {guideTab === "events" && (
+        <div className="space-y-3">
+          {settings.breakfastMode !== "none" && (
+            <section className="surface-card squircle-card p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                    <Coffee className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                      {t("concierge.breakfast")}
+                    </h3>
+                    <p className="text-xs text-[var(--text-muted)]">
+                      {settings.breakfastHours} • {loc(settings.breakfastLocation)}
+                    </p>
+                  </div>
                 </div>
 
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.93 }}
-                  disabled={reserved}
-                  onClick={() => handleReserveEvent(ev)}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
-                    reserved
-                      ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                      : "btn-primary"
-                  }`}
-                >
-                  {reserved ? (
-                    <span className="inline-flex items-center gap-1">
-                      <Check className="h-3 w-3" />
-                      {t("concierge.booked")}
-                    </span>
-                  ) : (
-                    t("concierge.reserve")
-                  )}
-                </motion.button>
+                {!settings.buffetAvailable ? (
+                  <span className="shrink-0 rounded-full bg-red-500/12 px-2.5 py-1 text-[10px] font-bold text-red-600 dark:text-red-400">
+                    {t("dining.buffetPaused")}
+                  </span>
+                ) : (
+                  <span className="shrink-0 rounded-full bg-emerald-500/12 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    {settings.breakfastMode === "free_buffet"
+                      ? t("common.free")
+                      : `${settings.breakfastPrice} ${settings.currency}`}
+                  </span>
+                )}
               </div>
-            );
-          })}
+
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                disabled={!settings.buffetAvailable}
+                onClick={onOpenBuffet}
+                className="btn-primary mt-3 w-full rounded-[12px] py-2.5 text-xs font-bold disabled:opacity-45"
+              >
+                {settings.buffetAvailable ? t("dining.buffetTitle") : t("dining.buffetPaused")}
+              </motion.button>
+            </section>
+          )}
+
+          <section className="surface-card squircle-card p-4">
+            <div className="mb-3 flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-[var(--accent-gold)]" />
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                {t("concierge.events")}
+              </h3>
+            </div>
+            <div className="space-y-2.5">
+              {events.map((ev) => {
+                const reserved = Boolean(reservedEventIds[ev.id]);
+                return (
+                  <div
+                    key={ev.id}
+                    className="flex items-center justify-between gap-3 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 p-3"
+                  >
+                    <div className="min-w-0">
+                      <span className="block truncate text-xs font-bold text-[var(--text-primary)]">
+                        {loc(ev.title)}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-[var(--text-muted)]">
+                        {loc(ev.dayTag)} • {ev.timeLabel} • {loc(ev.location)}
+                      </span>
+                    </div>
+
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.93 }}
+                      disabled={reserved}
+                      onClick={() => handleReserveEvent(ev)}
+                      className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+                        reserved
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                          : "btn-primary"
+                      }`}
+                    >
+                      {reserved ? (
+                        <span className="inline-flex items-center gap-1">
+                          <Check className="h-3 w-3" />
+                          {t("concierge.booked")}
+                        </span>
+                      ) : (
+                        t("concierge.reserve")
+                      )}
+                    </motion.button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
-      </section>
+      )}
 
       {/* Smart City Guide */}
+      {guideTab === "city" && (
       <section className="surface-card squircle-card p-4">
         <div className="mb-3 flex items-center gap-2">
           <MapPin className="h-4 w-4 text-[var(--accent-gold)]" />
@@ -305,8 +342,11 @@ export function ConciergeInfoTab({
           })}
         </div>
       </section>
+      )}
 
       {/* Searchable Smart FAQ with Spring Accordion */}
+      {guideTab === "faq" && (
+        <div className="space-y-3">
       <section className="surface-card squircle-card p-4">
         <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">
           {t("concierge.faq")}
@@ -371,6 +411,8 @@ export function ConciergeInfoTab({
           <span>{t("concierge.googleVisit")}</span>
           <ExternalLink className="h-4 w-4 text-[var(--text-muted)]" />
         </a>
+      )}
+        </div>
       )}
     </div>
   );

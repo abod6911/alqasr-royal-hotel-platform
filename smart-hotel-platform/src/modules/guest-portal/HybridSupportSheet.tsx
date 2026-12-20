@@ -9,17 +9,28 @@ interface HybridSupportSheetProps {
   roomNumber: string;
   settings: HotelSettings;
   onFeedback?: (msg: string, kind?: "success" | "error") => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideFloatingButton?: boolean;
 }
 
 export function HybridSupportSheet({
   roomNumber,
   settings,
   onFeedback,
+  open: controlledOpen,
+  onOpenChange,
+  hideFloatingButton = false,
 }: HybridSupportSheetProps) {
   const { submitRequest } = useHotelStore();
   const { t, lang } = useLanguage();
 
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen !== undefined ? controlledOpen : internalOpen;
+  const setOpen = (next: boolean) => {
+    if (onOpenChange) onOpenChange(next);
+    else setInternalOpen(next);
+  };
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -69,15 +80,17 @@ export function HybridSupportSheet({
 
   return (
     <>
-      <motion.button
-        type="button"
-        whileTap={{ scale: 0.92 }}
-        onClick={() => setOpen(true)}
-        className="btn-primary fixed bottom-20 end-4 z-40 flex h-13 w-13 items-center justify-center rounded-full shadow-[var(--shadow-float)]"
-        aria-label={t("support.title")}
-      >
-        <Headphones className="h-5 w-5" />
-      </motion.button>
+      {!hideFloatingButton && (
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.92 }}
+          onClick={() => setOpen(true)}
+          className="btn-primary fixed bottom-24 end-4 z-40 flex h-13 w-13 items-center justify-center rounded-full shadow-[var(--shadow-float)]"
+          aria-label={t("support.title")}
+        >
+          <Headphones className="h-5 w-5" />
+        </motion.button>
+      )}
 
       <AnimatePresence>
         {open && (

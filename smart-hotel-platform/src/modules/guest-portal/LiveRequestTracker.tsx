@@ -4,6 +4,7 @@ import type { GuestRequest, RequestStatus } from "../../types/hotel";
 
 interface LiveRequestTrackerProps {
   requests: GuestRequest[];
+  limit?: number;
 }
 
 const STANDARD_STEPS: RequestStatus[] = [
@@ -26,9 +27,10 @@ function formatTimeAgo(iso: string, justNowLabel: string, isAr: boolean): string
   return isAr ? `منذ ${mins} د` : `${mins}m`;
 }
 
-export function LiveRequestTracker({ requests }: LiveRequestTrackerProps) {
+export function LiveRequestTracker({ requests, limit }: LiveRequestTrackerProps) {
   const { t, loc, lang } = useLanguage();
   const isAr = lang === "ar";
+  const visible = limit ? requests.slice(0, limit) : requests;
 
   return (
     <section className="surface-card squircle-card p-4">
@@ -50,7 +52,7 @@ export function LiveRequestTracker({ requests }: LiveRequestTrackerProps) {
         </p>
       ) : (
         <div className="space-y-3">
-          {requests.slice(0, 5).map((req) => {
+          {visible.map((req) => {
             const currentIdx = getStepIndex(req.status);
             const isDeclined = req.status === "declined";
             const isApproved = req.status === "approved";

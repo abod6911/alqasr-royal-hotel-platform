@@ -21,6 +21,7 @@ import type { LocalizedText, RequestDepartment, Room } from "../../types/hotel";
 
 interface QuickRequestsAndMaintenanceProps {
   room: Room;
+  mode?: "all" | "services" | "maintenance";
   onFeedback: (msg: string, kind?: "success" | "error") => void;
 }
 
@@ -115,6 +116,7 @@ async function compressPhotoToDataUrl(file: File): Promise<string> {
 
 export function QuickRequestsAndMaintenance({
   room,
+  mode = "all",
   onFeedback,
 }: QuickRequestsAndMaintenanceProps) {
   const { submitRequest, toggleRoomDnd } = useHotelStore();
@@ -225,85 +227,92 @@ export function QuickRequestsAndMaintenance({
     onFeedback(`${t("requests.sentTo")} ${t("dept.maintenance")}`, "success");
   };
 
+  const showServices = mode === "all" || mode === "services";
+  const showMaintenance = mode === "all" || mode === "maintenance";
+
   return (
     <div className="space-y-4">
-      {/* Live DND Toggle */}
-      <section className="surface-card squircle-card p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div
-              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] transition ${
-                isDnd
-                  ? "bg-rose-500/15 text-rose-500"
-                  : "bg-[var(--accent-soft)] text-[var(--text-primary)]"
-              }`}
-            >
-              <BellOff className="h-5 w-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                {t("requests.dndTitle")}
-              </h3>
-            </div>
-          </div>
+      {showServices && (
+        <>
+          {/* Live DND Toggle */}
+          <section className="surface-card squircle-card p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] transition ${
+                    isDnd
+                      ? "bg-rose-500/15 text-rose-500"
+                      : "bg-[var(--accent-soft)] text-[var(--text-primary)]"
+                  }`}
+                >
+                  <BellOff className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                    {t("requests.dndTitle")}
+                  </h3>
+                </div>
+              </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isDnd}
-            onClick={handleDndToggle}
-            className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition ${
-              isDnd ? "bg-rose-500" : "bg-[var(--border-strong)]"
-            }`}
-          >
-            <span
-              className={`h-6 w-6 rounded-full bg-white shadow-sm transition-transform ${
-                isDnd
-                  ? "translate-x-6 rtl:-translate-x-6"
-                  : "translate-x-0"
-              }`}
-            />
-          </button>
-        </div>
-      </section>
-
-      {/* One-Tap Quick Requests */}
-      <section className="surface-card squircle-card p-4">
-        <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">
-          {t("requests.quickTitle")}
-        </h3>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {QUICK_AMENITIES.map((item) => {
-            const Icon = item.icon;
-            const done = justRequestedId === item.id;
-            return (
               <button
-                key={item.id}
                 type="button"
-                onClick={() => handleQuickAmenity(item)}
-                className={`flex min-h-[82px] flex-col items-center justify-center gap-2 rounded-[16px] border p-3 text-center transition active:scale-95 ${
-                  done
-                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                    : "border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+                role="switch"
+                aria-checked={isDnd}
+                onClick={handleDndToggle}
+                className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition ${
+                  isDnd ? "bg-rose-500" : "bg-[var(--border-strong)]"
                 }`}
               >
-                {done ? <Check className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
-                <span className="text-xs font-semibold leading-tight">
-                  {loc(item.title)}
-                </span>
+                <span
+                  className={`h-6 w-6 rounded-full bg-white shadow-sm transition-transform ${
+                    isDnd
+                      ? "translate-x-6 rtl:-translate-x-6"
+                      : "translate-x-0"
+                  }`}
+                />
               </button>
-            );
-          })}
-        </div>
-      </section>
+            </div>
+          </section>
 
-      {/* Smart Maintenance Reporter */}
-      <section className="surface-card squircle-card p-4">
-        <div className="mb-3">
-          <h3 className="text-sm font-bold text-[var(--text-primary)]">
-            {t("requests.maintTitle")}
-          </h3>
-        </div>
+          {/* One-Tap Quick Requests */}
+          <section className="surface-card squircle-card p-4">
+            <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">
+              {t("requests.quickTitle")}
+            </h3>
+            <div className="grid grid-cols-2 gap-2.5">
+              {QUICK_AMENITIES.map((item) => {
+                const Icon = item.icon;
+                const done = justRequestedId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleQuickAmenity(item)}
+                    className={`flex min-h-[86px] flex-col items-center justify-center gap-2 rounded-[16px] border p-3 text-center transition active:scale-95 ${
+                      done
+                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+                    }`}
+                  >
+                    {done ? <Check className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
+                    <span className="text-xs font-semibold leading-tight">
+                      {loc(item.title)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      )}
+
+      {showMaintenance && (
+        <section className="surface-card squircle-card p-4">
+          <div className="mb-3">
+            <h3 className="text-sm font-bold text-[var(--text-primary)]">
+              {t("requests.maintTitle")}
+            </h3>
+          </div>
 
         <form onSubmit={handleMaintSubmit} className="space-y-3">
           <div className="flex flex-wrap gap-1.5">
@@ -374,7 +383,8 @@ export function QuickRequestsAndMaintenance({
             {t("requests.maintSubmit")}
           </button>
         </form>
-      </section>
+        </section>
+      )}
     </div>
   );
 }

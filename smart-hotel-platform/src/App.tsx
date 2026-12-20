@@ -27,6 +27,7 @@ export function App() {
             <Routes>
               <Route path="/" element={<RootRouteGate />} />
               <Route path="/room/:roomNumber" element={<GuestPortalPage />} />
+              <Route path="/room/:roomNumber/:section" element={<GuestPortalPage />} />
               <Route path="/admin" element={<AdminDashboardPage key="admin" />} />
               <Route path="/kitchen" element={<AdminDashboardPage key="kitchen" lockedRole="kitchen" />} />
               <Route path="/room-service" element={<AdminDashboardPage key="room_service" lockedRole="room_service" />} />
