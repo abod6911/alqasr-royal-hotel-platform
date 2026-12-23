@@ -18,6 +18,7 @@ import {
   Wifi,
   Wrench,
 } from "lucide-react";
+import { ThemeToggleButton } from "../../components/ThemeToggleButton";
 import { useFeatureFlags } from "../../contexts/FeatureFlagsContext";
 import { useHotelStore, type SubmitRequestOutcome } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -392,21 +393,24 @@ export function GuestPortalPage() {
             </div>
           )}
 
-          <div className="flex items-center gap-0.5 rounded-full bg-[var(--bg-muted)] p-0.5">
-            {SUPPORTED_LANGUAGES.map((item) => (
-              <button
-                key={item.code}
-                type="button"
-                onClick={() => setLang(item.code)}
-                className={`btn-tactile rounded-full px-2 py-1 text-[10px] font-bold uppercase ${
-                  lang === item.code
-                    ? "btn-primary shadow-xs"
-                    : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                }`}
-              >
-                {item.code}
-              </button>
-            ))}
+          <div className="flex items-center gap-1.5">
+            <ThemeToggleButton compact />
+            <div className="flex items-center gap-0.5 rounded-full bg-[var(--bg-muted)] p-0.5">
+              {SUPPORTED_LANGUAGES.map((item) => (
+                <button
+                  key={item.code}
+                  type="button"
+                  onClick={() => setLang(item.code)}
+                  className={`btn-tactile rounded-full px-2 py-1 text-[10px] font-bold uppercase ${
+                    lang === item.code
+                      ? "btn-primary shadow-xs"
+                      : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {item.code}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </header>
@@ -711,7 +715,9 @@ export function GuestPortalPage() {
                 {tab.badge && (
                   <span
                     className={`absolute end-3 top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[9px] font-bold ${
-                      active ? "bg-white text-[#141416]" : "bg-red-500 text-white"
+                      active
+                        ? "bg-[var(--accent-primary-ink)] text-[var(--accent-primary)]"
+                        : "bg-red-500 text-white"
                     }`}
                   >
                     {tab.badge}

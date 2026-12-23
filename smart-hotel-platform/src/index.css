@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="royal-black-gold"], [data-theme="royal-black-gold"] *));
+
 :root,
 html[data-theme="clean-white-charcoal"] {
   --bg-canvas: #F7F7F5;
@@ -24,22 +26,22 @@ html[data-theme="clean-white-charcoal"] {
 }
 
 html[data-theme="royal-black-gold"] {
-  --bg-canvas: #0A0A0C;
-  --bg-surface: #131317;
-  --bg-elevated: #1B1B21;
-  --bg-muted: #1F1F26;
-  --bg-glass: rgba(19, 19, 23, 0.82);
-  --text-primary: #F5F3EE;
-  --text-secondary: #C6C1B5;
-  --text-muted: #8E897E;
+  --bg-canvas: #09090B;
+  --bg-surface: #121216;
+  --bg-elevated: #1A1A20;
+  --bg-muted: #202028;
+  --bg-glass: rgba(18, 18, 22, 0.84);
+  --text-primary: #F6F4EF;
+  --text-secondary: #C8C3B8;
+  --text-muted: #938E84;
   --border-hairline: rgba(212, 175, 55, 0.16);
   --border-strong: rgba(212, 175, 55, 0.34);
   --accent-primary: #D4AF37;
   --accent-primary-ink: #0A0A0C;
-  --accent-gold: #E5C158;
-  --accent-soft: rgba(212, 175, 55, 0.12);
-  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.03);
-  --shadow-float: 0 20px 50px rgba(0, 0, 0, 0.72);
+  --accent-gold: #E6C35C;
+  --accent-soft: rgba(212, 175, 55, 0.13);
+  --shadow-card: 0 6px 24px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --shadow-float: 0 20px 50px rgba(0, 0, 0, 0.78);
   --radius-card: 22px;
   --radius-lg: 26px;
   color-scheme: dark;
@@ -66,6 +68,13 @@ html[data-theme="royal-black-gold"] {
     margin: 0;
     min-height: 100dvh;
     overflow-x: hidden;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+
+  html.dark select,
+  html.dark option {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
   }
 }
 

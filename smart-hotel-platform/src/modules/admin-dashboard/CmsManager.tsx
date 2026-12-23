@@ -4,6 +4,7 @@ import { Award, Check, Copy, ExternalLink, KeyRound, Lock, Palette, Plus, Rotate
 import { STAFF_ROLE_CONFIG, STAFF_ROLE_ORDER } from "../../config/staffRoles";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { useTheme } from "../../contexts/ThemeContext";
 import { sha256Hex } from "../../services/securityService";
 import type {
   BreakfastMode,
@@ -35,6 +36,7 @@ export function CmsManager() {
     upsertRoomCategory,
   } = useHotelStore();
   const { lang, loc } = useLanguage();
+  const { setMode } = useTheme();
   const isAr = lang === "ar";
 
   const [subTab, setSubTab] = useState<CmsSubTab>("design");
@@ -265,6 +267,7 @@ export function CmsManager() {
                           accentColor: "",
                           highlightColor: "",
                         });
+                        setMode(preset.id === "royal-black-gold" ? "dark" : "light");
                         flashSaved();
                       }}
                       className={`flex items-center justify-between rounded-[16px] border-2 p-4 text-start transition ${preset.preview} ${
@@ -949,8 +952,8 @@ export function CmsManager() {
                       }
                       className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${
                         item.available
-                          ? "bg-emerald-500/15 text-emerald-600"
-                          : "bg-red-500/15 text-red-600"
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                          : "bg-red-500/15 text-red-600 dark:text-red-400"
                       }`}
                     >
                       {item.available ? (isAr ? "متوفر" : "IN") : isAr ? "نفذ" : "OUT"}

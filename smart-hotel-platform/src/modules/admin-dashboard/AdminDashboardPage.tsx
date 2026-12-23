@@ -23,6 +23,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import { ThemeToggleButton } from "../../components/ThemeToggleButton";
 import {
   STAFF_ROLE_CONFIG,
   STAFF_ROLE_ORDER,
@@ -194,13 +195,16 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setLang(isAr ? "en" : "ar")}
-              className="rounded-full border border-[var(--border-strong)] px-3 py-1 text-xs font-bold"
-            >
-              {isAr ? "EN" : "AR"}
-            </button>
+            <div className="flex items-center gap-2">
+              <ThemeToggleButton compact />
+              <button
+                type="button"
+                onClick={() => setLang(isAr ? "en" : "ar")}
+                className="rounded-full border border-[var(--border-strong)] px-3 py-1 text-xs font-bold"
+              >
+                {isAr ? "EN" : "AR"}
+              </button>
+            </div>
           </div>
 
           <h1 className="mt-5 text-xl font-bold text-[var(--text-primary)]">
@@ -595,6 +599,8 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
                 <LogOut className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">{isAr ? "خروج" : "Sign Out"}</span>
               </button>
+
+              <ThemeToggleButton compact />
 
               <button
                 type="button"

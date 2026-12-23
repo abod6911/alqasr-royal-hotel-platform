@@ -12,6 +12,7 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
+import { ThemeToggleButton } from "../../components/ThemeToggleButton";
 import { STAFF_ROLE_CONFIG } from "../../config/staffRoles";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -60,13 +61,16 @@ export function LockedLandingPage() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setLang(isAr ? "en" : "ar")}
-            className="surface-card rounded-full px-4 py-2 text-xs font-bold"
-          >
-            {isAr ? "English" : "العربية"}
-          </button>
+          <div className="flex items-center gap-2">
+            <ThemeToggleButton />
+            <button
+              type="button"
+              onClick={() => setLang(isAr ? "en" : "ar")}
+              className="surface-card rounded-full px-4 py-2 text-xs font-bold"
+            >
+              {isAr ? "English" : "العربية"}
+            </button>
+          </div>
         </header>
 
         {/* Luxury Hero */}

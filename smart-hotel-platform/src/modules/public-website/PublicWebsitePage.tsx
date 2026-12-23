@@ -6,6 +6,7 @@ import {
   ShieldCheck,
   Wifi,
 } from "lucide-react";
+import { ThemeToggleButton } from "../../components/ThemeToggleButton";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import type { RoomCategory } from "../../types/hotel";
@@ -59,6 +60,7 @@ export function PublicWebsitePage() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <ThemeToggleButton compact />
             <button
               type="button"
               onClick={() => setLang(isAr ? "en" : "ar")}

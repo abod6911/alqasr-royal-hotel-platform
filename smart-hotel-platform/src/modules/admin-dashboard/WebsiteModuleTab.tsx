@@ -115,8 +115,8 @@ export function WebsiteModuleTab() {
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                         bk.paymentStatus === "paid"
-                          ? "bg-emerald-500/15 text-emerald-600"
-                          : "bg-amber-500/15 text-amber-600"
+                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                          : "bg-amber-500/15 text-amber-600 dark:text-amber-300"
                       }`}
                     >
                       {bk.paymentStatus === "paid" ? "PAID" : "PENDING"} ({bk.paymentProvider})

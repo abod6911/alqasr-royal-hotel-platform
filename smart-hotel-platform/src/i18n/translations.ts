@@ -33,6 +33,8 @@ export const UI_TRANSLATIONS: TranslationDictionary = {
   "nav.concierge": { ar: "الكونسيرج", en: "Concierge", fr: "Conciergerie", tr: "Konsiyerj" },
   "common.room": { ar: "غرفة", en: "Room", fr: "Chambre", tr: "Oda" },
   "common.copy": { ar: "نسخ", en: "Copy", fr: "Copier", tr: "Kopyala" },
+  "common.darkMode": { ar: "الوضع الليلي", en: "Dark Mode", fr: "Mode sombre", tr: "Karanlık Mod" },
+  "common.lightMode": { ar: "الوضع النهاري", en: "Light Mode", fr: "Mode clair", tr: "Aydınlık Mod" },
   "common.copied": { ar: "تم النسخ", en: "Copied", fr: "Copié", tr: "Kopyalandı" },
   "common.close": { ar: "إغلاق", en: "Close", fr: "Fermer", tr: "Kapat" },
   "common.cancel": { ar: "إلغاء", en: "Cancel", fr: "Annuler", tr: "İptal" },

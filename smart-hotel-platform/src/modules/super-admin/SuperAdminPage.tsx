@@ -14,6 +14,7 @@ import {
   Sliders,
   Unlock,
 } from "lucide-react";
+import { ThemeToggleButton } from "../../components/ThemeToggleButton";
 import { useFeatureFlags } from "../../contexts/FeatureFlagsContext";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -134,13 +135,16 @@ export function SuperAdminPage() {
             <div className="flex h-12 w-12 items-center justify-center rounded-[16px] bg-[var(--accent-soft)] text-[var(--accent-gold)]">
               <ShieldCheck className="h-6 w-6" />
             </div>
-            <button
-              type="button"
-              onClick={() => setLang(isAr ? "en" : "ar")}
-              className="rounded-full border border-[var(--border-strong)] px-3 py-1 text-xs font-bold"
-            >
-              {isAr ? "EN" : "AR"}
-            </button>
+            <div className="flex items-center gap-2">
+              <ThemeToggleButton compact />
+              <button
+                type="button"
+                onClick={() => setLang(isAr ? "en" : "ar")}
+                className="rounded-full border border-[var(--border-strong)] px-3 py-1 text-xs font-bold"
+              >
+                {isAr ? "EN" : "AR"}
+              </button>
+            </div>
           </div>
 
           <h1 className="mt-4 text-xl font-bold text-[var(--text-primary)]">
@@ -231,6 +235,7 @@ export function SuperAdminPage() {
               <Lock className="h-3.5 w-3.5" />
               <span>{isAr ? "قفل" : "Lock"}</span>
             </button>
+            <ThemeToggleButton compact />
             <button
               type="button"
               onClick={() => setLang(isAr ? "en" : "ar")}

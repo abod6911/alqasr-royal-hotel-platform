@@ -85,16 +85,7 @@ const HotelStoreContext = createContext<HotelStoreContextValue | null>(null);
 function applyDynamicDesignTokens(settings: HotelSettings): void {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  root.dataset.theme = settings.themePreset;
   root.dataset.fontStyle = settings.fontStyle || "editorial";
-
-  if (settings.accentColor && isValidHexColor(settings.accentColor)) {
-    root.style.setProperty("--accent-primary", settings.accentColor);
-    root.style.setProperty("--accent-primary-ink", "#FFFFFF");
-  } else {
-    root.style.removeProperty("--accent-primary");
-    root.style.removeProperty("--accent-primary-ink");
-  }
 
   if (settings.highlightColor && isValidHexColor(settings.highlightColor)) {
     root.style.setProperty("--accent-gold", settings.highlightColor);
@@ -110,14 +101,6 @@ function applyDynamicDesignTokens(settings: HotelSettings): void {
   const r = radiusMap[settings.cardRadiusStyle] ?? radiusMap.squircle;
   root.style.setProperty("--radius-card", r.card);
   root.style.setProperty("--radius-lg", r.lg);
-
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) {
-    meta.setAttribute(
-      "content",
-      settings.themePreset === "royal-black-gold" ? "#0A0A0C" : "#F7F7F5"
-    );
-  }
 }
 
 export function HotelStoreProvider({ children }: { children: React.ReactNode }) {
