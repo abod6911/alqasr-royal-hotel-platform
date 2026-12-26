@@ -44,11 +44,22 @@ export const PAYMENT_GATEWAYS: PaymentGatewayOption[] = [
 
 /**
  * Modular Payment Hook ready to swap with Moyasar/HyperPay/Tap/Stripe checkout session API.
+ * Strictly disabled outside DEV mode until a signed server-side Payment Webhook is wired.
  */
 export async function processModularPayment(
   provider: PaymentGatewayProvider,
   amount: number
 ): Promise<{ status: "paid" | "pending_payment"; transactionRef: string }> {
+  const isDev = Boolean(
+    typeof import.meta !== "undefined" &&
+      (import.meta as { env?: { DEV?: boolean } }).env?.DEV
+  );
+  if (!isDev) {
+    throw new Error(
+      "PAYMENT_GATEWAY_NOT_CONFIGURED: Verified server webhook required in production"
+    );
+  }
+
   const meta = PAYMENT_GATEWAYS.find((g) => g.id === provider);
   return {
     status: meta?.instantCapture ? "paid" : "pending_payment",

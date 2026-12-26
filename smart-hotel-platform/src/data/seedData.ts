@@ -76,17 +76,30 @@ export function createInitialSeedState(): HotelPlatformState {
         "https://images.unsplash.com/photo-1566665797739-1674de7a421a?auto=format&fit=crop&w=1200&q=80",
         "https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=1200&q=80",
       ],
-      superAdminPasscode: "2026",
-      staffPasscodeHash: "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
-      rolePasscodeHashes: {
-        manager: "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
-        kitchen: "edee29f882543b956620b26d0ee0e7e950399b1c4222f5de05e06425b4c995e9",
-        room_service: "318aee3fed8c9d040d35a7fc1fa776fb31303833aa2de885354ddf3d44d8fb69",
-        reception: "79f06f8fde333461739f220090a23cb2a79f6d714bee100d0e4b4af249294619",
-        housekeeping: "c1f330d0aff31c1c87403f1e4347bcc21aff7c179908723535f2b31723702525",
-        maintenance: "d7697570462f7562b83e81258de0f1e41832e98072e44c36ec8efec46786e24e",
-      },
-      superAdminPasscodeHash: "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab",
+      superAdminPasscode: import.meta.env?.DEV ? "2026" : "",
+      staffPasscodeHash: import.meta.env?.DEV
+        ? "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4"
+        : "",
+      rolePasscodeHashes: import.meta.env?.DEV
+        ? {
+            manager: "03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4",
+            kitchen: "edee29f882543b956620b26d0ee0e7e950399b1c4222f5de05e06425b4c995e9",
+            room_service: "318aee3fed8c9d040d35a7fc1fa776fb31303833aa2de885354ddf3d44d8fb69",
+            reception: "79f06f8fde333461739f220090a23cb2a79f6d714bee100d0e4b4af249294619",
+            housekeeping: "c1f330d0aff31c1c87403f1e4347bcc21aff7c179908723535f2b31723702525",
+            maintenance: "d7697570462f7562b83e81258de0f1e41832e98072e44c36ec8efec46786e24e",
+          }
+        : {
+            manager: "",
+            kitchen: "",
+            room_service: "",
+            reception: "",
+            housekeeping: "",
+            maintenance: "",
+          },
+      superAdminPasscodeHash: import.meta.env?.DEV
+        ? "158a323a7ba44870f23d96f1516dd70aa48e9a72db4ebb026b0a89e212a208ab"
+        : "",
     },
     categories: [
       {

@@ -9,7 +9,8 @@
 2. `migrations/0002_rls_and_security_rpcs.sql` — تفعيل RLS على جميع الجداول، سياسات العزل حسب الفندق والدور، و7 دوال `SECURITY DEFINER` محمية.
 3. `migrations/0003_storage_buckets.sql` — إنشاء حاويتي `maintenance-photos` (خاصة) و`hotel-media` (عامة للقراءة فقط) مع سياسات عزل حسب `{hotel_id}/...`.
 4. `migrations/0004_revoke_excess_rpc_grants.sql` — سحب صلاحيات `EXECUTE` الافتراضية الزائدة من `anon`/`authenticated` على الدوال الداخلية ودوال الموظفين ودالة Edge Function.
-5. `seed.sql` *(اختياري للتجربة فقط)* — بيانات فندق تجريبي واحد (`vela-royal-suites`).
+5. `migrations/0005_security_hardening.sql` — تسعير خادمي والتحقق من الكميات ومسار الصور داخل `submit_guest_request`، تقييد أعمدة `UPDATE` بالـ Triggers، جدول `promo_codes` بقفل `FOR UPDATE`، وحماية `create_direct_booking` من الإغراق.
+6. `seed.sql` *(اختياري للتجربة فقط)* — بيانات فندق تجريبي واحد (`vela-royal-suites`).
 
 ## متغيرات البيئة المطلوبة (`smart-hotel-platform/.env`)
 انسخ `smart-hotel-platform/.env.example` إلى `.env` ثم ضع القيم:
@@ -41,6 +42,7 @@ supabase functions deploy create-maintenance-upload-url --no-verify-jwt
 2. Apply `migrations/0002_rls_and_security_rpcs.sql`
 3. Apply `migrations/0003_storage_buckets.sql`
 4. Apply `migrations/0004_revoke_excess_rpc_grants.sql`
-5. Optionally apply `seed.sql` for sample data (`vela-royal-suites`)
-6. Populate `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_DEFAULT_HOTEL_SLUG` in `smart-hotel-platform/.env` (never expose `service_role` in the frontend).
-7. Deploy the guest maintenance photo upload Edge Function with `supabase functions deploy create-maintenance-upload-url --no-verify-jwt` (security is enforced internally via `validate_guest_stay_token`).
+5. Apply `migrations/0005_security_hardening.sql`
+6. Optionally apply `seed.sql` for sample data (`vela-royal-suites`)
+7. Populate `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_DEFAULT_HOTEL_SLUG` in `smart-hotel-platform/.env` (never expose `service_role` in the frontend).
+8. Deploy the guest maintenance photo upload Edge Function with `supabase functions deploy create-maintenance-upload-url --no-verify-jwt` (security is enforced internally via `validate_guest_stay_token`, magic-byte inspection, origin allowlist `ALLOWED_ORIGINS`, and per-session quota).

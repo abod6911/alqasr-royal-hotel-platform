@@ -24,7 +24,12 @@ export function DemoSwitcherBar() {
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(true);
 
-  if (dataMode === "supabase" || !flags.enableDemoBar || location.pathname.startsWith("/room/")) {
+  if (
+    !import.meta.env?.DEV ||
+    dataMode === "supabase" ||
+    !flags.enableDemoBar ||
+    location.pathname.startsWith("/room/")
+  ) {
     return null;
   }
 

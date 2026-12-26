@@ -809,6 +809,48 @@ export interface Database {
         };
         Relationships: [];
       };
+      promo_codes: {
+        Row: {
+          id: string;
+          hotel_id: string;
+          code: string;
+          discount_rate: number;
+          max_uses: number | null;
+          used_count: number;
+          per_email_limit: number;
+          valid_from: string | null;
+          valid_until: string | null;
+          is_active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          hotel_id: string;
+          code: string;
+          discount_rate: number;
+          max_uses?: number | null;
+          used_count?: number;
+          per_email_limit?: number;
+          valid_from?: string | null;
+          valid_until?: string | null;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          code?: string;
+          discount_rate?: number;
+          max_uses?: number | null;
+          used_count?: number;
+          per_email_limit?: number;
+          valid_from?: string | null;
+          valid_until?: string | null;
+          is_active?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;

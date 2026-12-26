@@ -47,7 +47,7 @@ export const STAFF_ROLE_CONFIG: Record<StaffRole, StaffRoleConfig> = {
     allowedTabs: ["overview", "requests", "qr_studio", "rooms", "kitchen_stock", "analytics", "cms", "website"],
     canViewAllDepartments: true,
     showFinancialAmounts: true,
-    demoPin: "1234",
+    demoPin: import.meta.env?.DEV ? "1234" : "",
   },
   kitchen: {
     key: "kitchen",
@@ -61,7 +61,7 @@ export const STAFF_ROLE_CONFIG: Record<StaffRole, StaffRoleConfig> = {
     allowedTabs: ["requests", "kitchen_stock"],
     canViewAllDepartments: false,
     showFinancialAmounts: false,
-    demoPin: "2222",
+    demoPin: import.meta.env?.DEV ? "2222" : "",
   },
   room_service: {
     key: "room_service",
@@ -75,7 +75,7 @@ export const STAFF_ROLE_CONFIG: Record<StaffRole, StaffRoleConfig> = {
     allowedTabs: ["requests"],
     canViewAllDepartments: false,
     showFinancialAmounts: false,
-    demoPin: "3333",
+    demoPin: import.meta.env?.DEV ? "3333" : "",
   },
   reception: {
     key: "reception",
@@ -89,7 +89,7 @@ export const STAFF_ROLE_CONFIG: Record<StaffRole, StaffRoleConfig> = {
     allowedTabs: ["requests", "rooms", "qr_studio"],
     canViewAllDepartments: false,
     showFinancialAmounts: true,
-    demoPin: "4444",
+    demoPin: import.meta.env?.DEV ? "4444" : "",
   },
   housekeeping: {
     key: "housekeeping",
@@ -103,7 +103,7 @@ export const STAFF_ROLE_CONFIG: Record<StaffRole, StaffRoleConfig> = {
     allowedTabs: ["requests", "rooms"],
     canViewAllDepartments: false,
     showFinancialAmounts: false,
-    demoPin: "5555",
+    demoPin: import.meta.env?.DEV ? "5555" : "",
   },
   maintenance: {
     key: "maintenance",
@@ -117,7 +117,7 @@ export const STAFF_ROLE_CONFIG: Record<StaffRole, StaffRoleConfig> = {
     allowedTabs: ["requests"],
     canViewAllDepartments: false,
     showFinancialAmounts: false,
-    demoPin: "6666",
+    demoPin: import.meta.env?.DEV ? "6666" : "",
   },
 };
 
