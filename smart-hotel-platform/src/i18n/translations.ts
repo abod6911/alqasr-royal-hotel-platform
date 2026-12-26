@@ -99,6 +99,12 @@ export const UI_TRANSLATIONS: TranslationDictionary = {
   "tracker.completed": { ar: "مكتمل", en: "Delivered", fr: "Livré", tr: "Tamamlandı" },
   "tracker.approved": { ar: "تمت الموافقة", en: "Approved", fr: "Approuvé", tr: "Onaylandı" },
   "tracker.declined": { ar: "معتذر عنه", en: "Declined", fr: "Refusé", tr: "Reddedildi" },
+  "tracker.activeSection": { ar: "طلبات جارية", en: "In Progress", fr: "En cours", tr: "Devam edenler" },
+  "tracker.completedSection": { ar: "الطلبات المكتملة", en: "Completed", fr: "Terminées", tr: "Tamamlananlar" },
+  "tracker.allCompleted": { ar: "جميع طلباتك مكتملة", en: "All requests completed", fr: "Toutes vos demandes sont terminées", tr: "Tüm talepleriniz tamamlandı" },
+  "tracker.allDoneShort": { ar: "مكتمل", en: "All done", fr: "Terminé", tr: "Tamam" },
+  "tracker.deliveredAt": { ar: "تم الإنهاء", en: "Finished", fr: "Terminé", tr: "Tamamlandı" },
+  "tracker.allStagesDone": { ar: "اكتملت جميع المراحل بنجاح", en: "All stages completed", fr: "Toutes les étapes terminées", tr: "Tüm aşamalar tamamlandı" },
 
   // Quick Requests, DND & Maintenance
   "requests.dndTitle": { ar: "عدم الإزعاج (DND)", en: "Do Not Disturb", fr: "Ne pas déranger", tr: "Rahatsız etmeyin" },

@@ -178,6 +178,7 @@ export function getNextPrayer(schedule: PrayerSchedule): {
 
   for (const item of list) {
     const [hh, mm] = item.time.split(":").map(Number);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) continue;
     const target = new Date(now);
     target.setHours(hh, mm, 0, 0);
     if (target > now) {
@@ -192,11 +193,13 @@ export function getNextPrayer(schedule: PrayerSchedule): {
   }
 
   // Next is tomorrow's Fajr
-  const [hh, mm] = schedule.fajr.split(":").map(Number);
+  const [rawHh, rawMm] = schedule.fajr.split(":").map(Number);
+  const hh = Number.isFinite(rawHh) ? rawHh : 5;
+  const mm = Number.isFinite(rawMm) ? rawMm : 0;
   const target = new Date(now);
   target.setDate(target.getDate() + 1);
   target.setHours(hh, mm, 0, 0);
-  const sec = Math.floor((target.getTime() - now.getTime()) / 1000);
+  const sec = Math.max(0, Math.floor((target.getTime() - now.getTime()) / 1000));
   return {
     key: "fajr",
     countdown: `${String(Math.floor(sec / 3600)).padStart(2, "0")}:${String(

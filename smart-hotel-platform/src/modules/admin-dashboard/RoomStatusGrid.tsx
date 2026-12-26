@@ -14,6 +14,7 @@ import {
 import { QrCodeCanvas } from "../../components/QrCodeCanvas";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { copyToClipboard } from "../../utils/wifi";
 import type { Room, RoomStatus, StaffRole } from "../../types/hotel";
 
 interface RoomStatusGridProps {
@@ -78,13 +79,11 @@ export function RoomStatusGrid({ role = "manager" }: RoomStatusGridProps) {
   };
 
   const handleCopyUrl = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      // Ignore clipboard fallback
+    const ok = await copyToClipboard(url);
+    if (ok) {
+      setCopiedUrl(true);
+      window.setTimeout(() => setCopiedUrl(false), 1800);
     }
-    setCopiedUrl(true);
-    window.setTimeout(() => setCopiedUrl(false), 1800);
   };
 
   return (

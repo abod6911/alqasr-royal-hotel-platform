@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -90,18 +90,24 @@ export function GuestPortalPage() {
   const [pinVerified, setPinVerified] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
-  const room = useMemo(() => {
-    return state.rooms.find((r) => r.roomNumber === roomNumber) ?? state.rooms[0];
+  const exactRoom = useMemo(() => {
+    const normalized = roomNumber.trim().toLowerCase();
+    return state.rooms.find((r) => r.roomNumber.toLowerCase() === normalized) ?? null;
   }, [state.rooms, roomNumber]);
 
+  const room = exactRoom;
+
   const category = useMemo(() => {
+    if (!room) return undefined;
     return state.categories.find((c) => c.id === room.categoryId);
-  }, [state.categories, room.categoryId]);
+  }, [state.categories, room]);
 
   const roomRequests = useMemo(() => {
+    if (!room) return [];
     return state.requests.filter((req) => req.roomNumber === room.roomNumber);
-  }, [state.requests, room.roomNumber]);
+  }, [state.requests, room]);
 
   const activeOrdersCount = useMemo(() => {
     return roomRequests.filter(
@@ -112,11 +118,28 @@ export function GuestPortalPage() {
     ).length;
   }, [roomRequests]);
 
+  const showUpsells = isEnabled("enableUpsellsModule");
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [activeSection]);
 
+  useEffect(() => {
+    if (room && activeSection === "upgrades" && !showUpsells) {
+      navigate(`/room/${room.roomNumber}`, { replace: true });
+    }
+  }, [activeSection, showUpsells, room, navigate]);
+
   const goSection = (next: GuestSection) => {
+    if (!room) return;
     if (next === "home") {
       navigate(`/room/${room.roomNumber}`);
     } else {
@@ -130,7 +153,13 @@ export function GuestPortalPage() {
 
   const showToast = (msg: string, kind: "success" | "error" = "success") => {
     setToast({ msg, kind });
-    window.setTimeout(() => setToast(null), 3200);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToast(null);
+    }, 3200);
   };
 
   const handleOutcomeError = (outcome: SubmitRequestOutcome) => {
@@ -179,6 +208,7 @@ export function GuestPortalPage() {
     lines: OrderCartLine[],
     buffetBooking?: BuffetCartRequest | null
   ): boolean => {
+    if (!room) return false;
     let allOk = true;
 
     if (buffetBooking) {
@@ -242,6 +272,7 @@ export function GuestPortalPage() {
   };
 
   const handleRequestUpsell = (offer: UpsellOffer) => {
+    if (!room) return;
     guardPaidAction(() => {
       const department = resolveUpsellDepartment(offer);
       const outcome = submitRequest({
@@ -274,7 +305,47 @@ export function GuestPortalPage() {
     guide: t("nav.concierge"),
   };
 
-  const showUpsells = isEnabled("enableUpsellsModule");
+  if (!room) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4">
+        <div className="surface-card squircle-lg w-full max-w-md space-y-4 p-6 text-center sm:p-8">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[16px] bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            <BedDouble className="h-6 w-6" />
+          </div>
+          <div className="space-y-1">
+            <span className="font-editorial text-sm font-bold tracking-wider text-[var(--accent-gold)]">
+              {state.settings.logoText}
+            </span>
+            <h1 className="text-lg font-bold text-[var(--text-primary)]">
+              {isAr ? "الغرفة غير موجودة" : "Room Not Found"}
+            </h1>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              {isAr
+                ? `رقم الغرفة "${roomNumber}" غير مسجّل في نظام الفندق. يرجى التحقق من رمز QR أو التواصل مع الاستقبال.`
+                : `Room "${roomNumber}" is not registered in our system. Please check your QR code or contact Reception.`}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="btn-primary inline-flex items-center justify-center gap-1.5 rounded-[14px] py-2.5 text-xs font-bold"
+            >
+              <Home className="h-3.5 w-3.5" />
+              <span>{t("nav.home")}</span>
+            </button>
+            <a
+              href={`tel:${state.settings.phone}`}
+              className="btn-tactile inline-flex items-center justify-center gap-1.5 rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-surface)] py-2.5 text-xs font-semibold text-[var(--text-primary)]"
+            >
+              <Headphones className="h-3.5 w-3.5" />
+              <span>{t("dept.reception")}</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const homeTiles: Array<{
     id: string;
@@ -416,6 +487,21 @@ export function GuestPortalPage() {
       </header>
 
       <main className="mx-auto max-w-[480px] space-y-4 px-4 pt-4">
+        {room.status === "under_maintenance" && (
+          <button
+            type="button"
+            onClick={() => setSupportOpen(true)}
+            className="surface-card flex w-full items-center gap-2.5 rounded-[16px] border-amber-500/35 bg-amber-500/10 px-4 py-3 text-start text-xs font-semibold text-amber-800 transition hover:bg-amber-500/15 dark:text-amber-200"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>
+              {isAr
+                ? "الغرفة قيد الصيانة حالياً — للتواصل مع الاستقبال اضغط هنا"
+                : "Suite is currently under maintenance — tap to contact reception"}
+            </span>
+          </button>
+        )}
+
         <AnimatePresence>
           {toast && (
             <motion.div
@@ -455,6 +541,7 @@ export function GuestPortalPage() {
                   settings={state.settings}
                   roomNumber={room.roomNumber}
                   suiteName={category ? loc(category.name) : undefined}
+                  showUpsells={showUpsells}
                   onGoDining={(cat) => {
                     setDiningInitialCategory(cat);
                     goSection("dining");
@@ -605,7 +692,7 @@ export function GuestPortalPage() {
                       <span>{isAr ? "المغادرة" : "Checkout"}</span>
                     </div>
                     <p className="mt-1 font-mono text-sm font-bold text-[var(--text-primary)]">
-                      12:00 PM
+                      {room.checkOutDate ? `${room.checkOutDate} • ` : ""}12:00 PM
                     </p>
                   </div>
                   {category && (

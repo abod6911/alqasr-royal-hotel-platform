@@ -15,6 +15,7 @@ import { QrCodeCanvas } from "../../components/QrCodeCanvas";
 import { STAFF_ROLE_CONFIG, STAFF_ROLE_ORDER } from "../../config/staffRoles";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { buildWifiQrPayload, copyToClipboard } from "../../utils/wifi";
 import type { StaffRole } from "../../types/hotel";
 
 interface QrCodeStudioProps {
@@ -168,7 +169,10 @@ export function QrCodeStudio({ role }: QrCodeStudioProps) {
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const hotelName = loc(state.settings.hotelName);
-  const wifiPayload = `WIFI:T:WPA;S:${state.settings.wifiSsid};P:${state.settings.wifiPassword};;`;
+  const wifiPayload = buildWifiQrPayload(
+    state.settings.wifiSsid,
+    state.settings.wifiPassword
+  );
 
   const floors = useMemo(() => {
     return Array.from(new Set(state.rooms.map((r) => r.floor))).sort((a, b) => a - b);
@@ -188,13 +192,11 @@ export function QrCodeStudio({ role }: QrCodeStudioProps) {
   }, [state.rooms, state.categories, floorFilter, query, loc]);
 
   const copyLink = async (id: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Ignore clipboard fallback
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800);
     }
-    setCopiedId(id);
-    window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800);
   };
 
   const handleDownloadRoom = async (roomNumber: string, categoryName: string) => {

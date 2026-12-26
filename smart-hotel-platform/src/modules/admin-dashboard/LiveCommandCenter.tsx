@@ -88,6 +88,15 @@ export function LiveCommandCenter({
   );
 
   const prevIdsRef = useRef<Set<string>>(new Set(roleRequests.map((r) => r.id)));
+  const bannerTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (isManager && initialDeptFilter) {
@@ -127,7 +136,13 @@ export function LiveCommandCenter({
           ? `طلب جديد — غرفة #${newlyArrived.roomNumber} ← ${deptText}: ${loc(newlyArrived.title)}`
           : `New Request — Room #${newlyArrived.roomNumber} → ${deptText}: ${loc(newlyArrived.title)}`
       );
-      window.setTimeout(() => setIncomingBanner(null), 4500);
+      if (bannerTimerRef.current !== null) {
+        window.clearTimeout(bannerTimerRef.current);
+      }
+      bannerTimerRef.current = window.setTimeout(() => {
+        bannerTimerRef.current = null;
+        setIncomingBanner(null);
+      }, 4500);
     }
     prevIdsRef.current = currentIds;
   }, [roleRequests, soundEnabled, isStaffAr, loc, role]);

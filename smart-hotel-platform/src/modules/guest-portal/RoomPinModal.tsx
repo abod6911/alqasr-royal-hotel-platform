@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Lock, ShieldAlert, X } from "lucide-react";
+import { useFeatureFlags } from "../../contexts/FeatureFlagsContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import {
   checkAuthLockout,
@@ -23,8 +24,17 @@ export function RoomPinModal({
   onVerified,
 }: RoomPinModalProps) {
   const { t } = useLanguage();
+  const { isEnabled } = useFeatureFlags();
+  const showDemoHint = isEnabled("enableDemoBar");
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!open) {
+      setCode("");
+      setError("");
+    }
+  }, [open, room.roomNumber]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -66,7 +76,7 @@ export function RoomPinModal({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 backdrop-blur-sm sm:items-center"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 backdrop-blur-sm sm:items-center"
         >
           <motion.div
             initial={{ y: 60, opacity: 0, scale: 0.96 }}
@@ -110,10 +120,12 @@ export function RoomPinModal({
                 className="w-full rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-3 text-center font-mono text-2xl tracking-[0.5em] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
               />
 
-              <p className="text-center text-[11px] text-[var(--text-muted)]">
-                PIN: {room.pinCode}
-                {room.guestPhoneLast4 ? ` / ${room.guestPhoneLast4}` : ""}
-              </p>
+              {showDemoHint && (
+                <p className="text-center text-[11px] text-[var(--text-muted)]">
+                  PIN: {room.pinCode}
+                  {room.guestPhoneLast4 ? ` / ${room.guestPhoneLast4}` : ""}
+                </p>
+              )}
 
               {error && (
                 <div className="flex items-center gap-2 rounded-[12px] bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-400">

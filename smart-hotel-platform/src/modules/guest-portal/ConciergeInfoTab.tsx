@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { sanitizeSafeUrl } from "../../services/securityService";
 import type {
   CityGuidePlace,
   CityPlaceCategory,
@@ -65,7 +66,7 @@ export function ConciergeInfoTab({
   onFeedback,
   onOpenBuffet,
 }: ConciergeInfoTabProps) {
-  const { submitRequest } = useHotelStore();
+  const { state, submitRequest } = useHotelStore();
   const { t, loc, lang } = useLanguage();
 
   const [guideTab, setGuideTab] = useState<GuideTab>("prayer");
@@ -73,6 +74,33 @@ export function ConciergeInfoTab({
   const [openFaqId, setOpenFaqId] = useState<string | null>(faqs[0]?.id ?? null);
   const [cityFilter, setCityFilter] = useState<CityPlaceCategory | "all">("all");
   const [reservedEventIds, setReservedEventIds] = useState<Record<string, boolean>>({});
+
+  const persistedReservedIds = useMemo(() => {
+    const matched = new Set<string>();
+    const roomMsgs = state.requests.filter(
+      (r) =>
+        r.roomNumber === roomNumber &&
+        r.kind === "concierge_message" &&
+        r.status !== "declined"
+    );
+    for (const ev of events) {
+      if (
+        roomMsgs.some(
+          (r) =>
+            (r.title?.ar && r.title.ar.includes(ev.title.ar)) ||
+            (r.title?.en && r.title.en.includes(ev.title.en))
+        )
+      ) {
+        matched.add(ev.id);
+      }
+    }
+    return matched;
+  }, [state.requests, roomNumber, events]);
+
+  const safeReviewUrl = useMemo(
+    () => sanitizeSafeUrl(settings.externalReviewLink),
+    [settings.externalReviewLink]
+  );
 
   const filteredFaqs = useMemo(() => {
     const q = faqQuery.trim().toLowerCase();
@@ -209,8 +237,16 @@ export function ConciergeInfoTab({
               </h3>
             </div>
             <div className="space-y-2.5">
-              {events.map((ev) => {
-                const reserved = Boolean(reservedEventIds[ev.id]);
+              {events.length === 0 ? (
+                <p className="rounded-[14px] bg-[var(--bg-muted)]/60 p-5 text-center text-xs text-[var(--text-muted)]">
+                  {lang === "ar"
+                    ? "لا توجد فعاليات مجدولة حالياً."
+                    : "No events are scheduled right now."}
+                </p>
+              ) : (
+              events.map((ev) => {
+                const reserved =
+                  Boolean(reservedEventIds[ev.id]) || persistedReservedIds.has(ev.id);
                 return (
                   <div
                     key={ev.id}
@@ -247,7 +283,7 @@ export function ConciergeInfoTab({
                     </motion.button>
                   </div>
                 );
-              })}
+              }))}
             </div>
           </section>
         </div>
@@ -281,7 +317,14 @@ export function ConciergeInfoTab({
         </div>
 
         <div className="space-y-2.5">
-          {filteredPlaces.map((place) => {
+          {filteredPlaces.length === 0 ? (
+            <p className="rounded-[14px] bg-[var(--bg-muted)]/60 p-5 text-center text-xs text-[var(--text-muted)]">
+              {lang === "ar"
+                ? "لا توجد أماكن مطابقة لهذا التصنيف."
+                : "No places match this filter."}
+            </p>
+          ) : (
+          filteredPlaces.map((place) => {
             const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
               place.mapQuery
             )}`;
@@ -339,7 +382,7 @@ export function ConciergeInfoTab({
                 </div>
               </div>
             );
-          })}
+          }))}
         </div>
       </section>
       )}
@@ -364,7 +407,14 @@ export function ConciergeInfoTab({
         </div>
 
         <div className="divide-y divide-[var(--border-hairline)]">
-          {filteredFaqs.map((faq) => {
+          {filteredFaqs.length === 0 ? (
+            <p className="rounded-[12px] bg-[var(--bg-muted)]/60 p-5 text-center text-xs text-[var(--text-muted)]">
+              {lang === "ar"
+                ? "لا توجد نتائج مطابقة لبحثك."
+                : "No matching questions found."}
+            </p>
+          ) : (
+          filteredFaqs.map((faq) => {
             const isOpen = openFaqId === faq.id;
             return (
               <div key={faq.id} className="py-2.5">
@@ -397,13 +447,13 @@ export function ConciergeInfoTab({
                 </AnimatePresence>
               </div>
             );
-          })}
+          }))}
         </div>
       </section>
 
-      {settings.externalReviewLink.trim().length > 0 && (
+      {safeReviewUrl && (
         <a
-          href={settings.externalReviewLink.trim()}
+          href={safeReviewUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="surface-card squircle-card flex items-center justify-between p-4 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--accent-soft)]"

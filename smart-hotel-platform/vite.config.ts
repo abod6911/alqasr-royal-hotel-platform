@@ -4,4 +4,16 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "framer-motion": ["framer-motion"],
+          "lucide-react": ["lucide-react"],
+          "react-router": ["react-router", "react-router-dom"],
+          qrcode: ["qrcode"],
+        },
+      },
+    },
+  },
 });

@@ -173,11 +173,13 @@ export function SuperAdminPage() {
               />
             </div>
 
-            <p className="text-center text-[11px] text-[var(--text-muted)]">
-              {isAr
-                ? `رمز التجربة الافتراضي: ${state.settings.superAdminPasscode}`
-                : `Demo Passcode: ${state.settings.superAdminPasscode}`}
-            </p>
+            {flags.enableDemoBar && (
+              <p className="text-center text-[11px] text-[var(--text-muted)]">
+                {isAr
+                  ? `رمز التجربة الافتراضي: ${state.settings.superAdminPasscode}`
+                  : `Demo Passcode: ${state.settings.superAdminPasscode}`}
+              </p>
+            )}
 
             {error && (
               <p className="rounded-[12px] bg-red-500/12 px-3 py-2 text-center text-xs font-semibold text-red-500">
