@@ -1,14 +1,18 @@
 import React, { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Headphones, MessageCircle, Phone, Send, X } from "lucide-react";
+import { Headphones, Loader2, MessageCircle, Phone, Send, X } from "lucide-react";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
-import type { HotelSettings } from "../../types/hotel";
+import type { HotelSettings, LocalizedText } from "../../types/hotel";
 
 interface HybridSupportSheetProps {
   roomNumber: string;
   settings: HotelSettings;
   onFeedback?: (msg: string, kind?: "success" | "error") => void;
+  onSubmitMessageAsync?: (input: {
+    title: LocalizedText;
+    originalText: string;
+  }) => Promise<{ ok: boolean; errorMessage?: string }>;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   hideFloatingButton?: boolean;
@@ -18,6 +22,7 @@ export function HybridSupportSheet({
   roomNumber,
   settings,
   onFeedback,
+  onSubmitMessageAsync,
   open: controlledOpen,
   onOpenChange,
   hideFloatingButton = false,
@@ -34,24 +39,50 @@ export function HybridSupportSheet({
   const [message, setMessage] = useState("");
   const [sent, setSent] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!message.trim()) return;
+    if (!message.trim() || submitting) return;
     setErrorMsg("");
+
+    const title: LocalizedText = {
+      ar: `رسالة من الغرفة #${roomNumber}`,
+      en: `Guest Message #${roomNumber}`,
+      fr: `Message chambre #${roomNumber}`,
+      tr: `Oda mesajı #${roomNumber}`,
+    };
+    const text = message.trim();
+
+    if (onSubmitMessageAsync) {
+      setSubmitting(true);
+      try {
+        const res = await onSubmitMessageAsync({ title, originalText: text });
+        if (!res.ok) {
+          const msg = res.errorMessage || t("guest.requestFailed");
+          setErrorMsg(msg);
+          onFeedback?.(msg, "error");
+          return;
+        }
+        setMessage("");
+        setSent(true);
+        window.setTimeout(() => {
+          setSent(false);
+          setOpen(false);
+        }, 1400);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     const outcome = submitRequest({
       roomNumber,
       kind: "concierge_message",
       department: "reception",
-      title: {
-        ar: `رسالة من الغرفة #${roomNumber}`,
-        en: `Guest Message #${roomNumber}`,
-        fr: `Message chambre #${roomNumber}`,
-        tr: `Oda mesajı #${roomNumber}`,
-      },
+      title,
       originalLang: lang,
-      originalText: message.trim(),
+      originalText: text,
     });
 
     if (!outcome.ok) {
@@ -169,10 +200,14 @@ export function HybridSupportSheet({
                   <motion.button
                     type="submit"
                     whileTap={{ scale: 0.96 }}
-                    disabled={!message.trim()}
+                    disabled={!message.trim() || submitting}
                     className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[14px] py-3 text-sm font-semibold disabled:opacity-40"
                   >
-                    <Send className="h-4 w-4" />
+                    {submitting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
                     <span>{t("support.sendMessage")}</span>
                   </motion.button>
                 )}

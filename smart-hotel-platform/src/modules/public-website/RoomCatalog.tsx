@@ -9,7 +9,8 @@ interface RoomCatalogProps {
 }
 
 export function RoomCatalog({ onOpen360, onBookCategory }: RoomCatalogProps) {
-  const { state } = useHotelStore();
+  const { state, dataMode } = useHotelStore();
+  const isSupabaseMode = dataMode === "supabase";
   const { loc, lang } = useLanguage();
   const isAr = lang === "ar";
 
@@ -27,7 +28,11 @@ export function RoomCatalog({ onOpen360, onBookCategory }: RoomCatalogProps) {
           </h2>
         </div>
         <p className="text-xs text-[var(--text-muted)]">
-          {isAr
+          {isSupabaseMode
+            ? isAr
+              ? "يتم تأكيد التوفر والسعر النهائي من خادم الفندق"
+              : "Availability & final rate confirmed live by hotel server"
+            : isAr
             ? "التوفر يتحدث لحظياً مع لوحة إدارة الغرف"
             : "Live inventory synced with Hotel Admin Grid"}
         </p>
@@ -38,7 +43,8 @@ export function RoomCatalog({ onOpen360, onBookCategory }: RoomCatalogProps) {
           const availableCount = state.rooms.filter(
             (r) => r.categoryId === cat.id && r.status === "available"
           ).length;
-          const soldOut = availableCount === 0;
+          // In Supabase mode, `rooms` has zero anon SELECT policies — never falsely mark categories sold out.
+          const soldOut = !isSupabaseMode && availableCount === 0;
 
           return (
             <article
@@ -60,7 +66,11 @@ export function RoomCatalog({ onOpen360, onBookCategory }: RoomCatalogProps) {
                         : "bg-black/65 text-white"
                     }`}
                   >
-                    {soldOut
+                    {isSupabaseMode
+                      ? isAr
+                        ? "حجز مباشر"
+                        : "Direct Booking"
+                      : soldOut
                       ? isAr
                         ? "محجوز بالكامل"
                         : "Unavailable"

@@ -1,28 +1,40 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  AlertTriangle,
   BarChart3,
   BedDouble,
   Bell,
   ChefHat,
   ConciergeBell,
   Globe,
+  Info,
   KeyRound,
   Languages,
   LayoutDashboard,
+  Loader2,
   Lock,
   LogOut,
   Menu,
   PackageX,
   QrCode,
+  RefreshCw,
   Settings2,
   ShieldCheck,
   Sparkles,
   Volume2,
   VolumeX,
+  Wifi,
+  WifiOff,
   Wrench,
   X,
 } from "lucide-react";
+import {
+  isAudioUnlocked,
+  playNotificationChime,
+  unlockNotificationAudio,
+} from "../../utils/sound";
+import { StaffAuthGate } from "../../components/StaffAuthGate";
 import { ThemeToggleButton } from "../../components/ThemeToggleButton";
 import {
   STAFF_ROLE_CONFIG,
@@ -44,6 +56,18 @@ import {
   recordAuthFailure,
   verifyPasscodeHash,
 } from "../../services/securityService";
+import {
+  fetchActiveStaffMembership,
+  getCurrentStaffAuthUser,
+  signOutStaff,
+  subscribeToStaffAuthChanges,
+} from "../../services/supabaseAuthService";
+import { subscribeToHotelRealtime } from "../../services/supabaseRealtime";
+import {
+  canRoleAccessPortal,
+  type StaffMembership,
+} from "../../services/supabaseStaffHelpers";
+import { fetchStaffOperationalData } from "../../services/supabaseStaffService";
 import type { RequestDepartment, StaffRole } from "../../types/hotel";
 import { AnalyticsView } from "./AnalyticsView";
 import { CmsManager } from "./CmsManager";
@@ -68,29 +92,190 @@ const ROLE_ICONS: Record<StaffRole, typeof ShieldCheck> = {
 };
 
 export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
-  const { state } = useHotelStore();
+  const {
+    state,
+    dataMode,
+    hotelId,
+    catalogLoading,
+    catalogError,
+    retryCatalogLoad,
+    realtimeStatus,
+    setRealtimeStatus,
+    setActiveStaffRole,
+    staffMutationError,
+    clearStaffMutationError,
+    hydrateStaffOperationalState,
+    clearStaffOperationalState,
+    applyRealtimeRequestChange,
+    applyRealtimeRoomChange,
+    applyRealtimeStaySessionChange,
+  } = useHotelStore();
+  const isSupabaseMode = dataMode === "supabase";
   const { isEnabled } = useFeatureFlags();
   const { lang, setLang, t, loc } = useLanguage();
   const navigate = useNavigate();
   const isAr = lang === "ar";
 
-  const activeRole: StaffRole = lockedRole ?? "manager";
-  const authScope = getRoleAuthScope(activeRole);
-  const roleConfig = STAFF_ROLE_CONFIG[activeRole];
-  const RoleIcon = ROLE_ICONS[activeRole];
+  const targetPortal: StaffRole = lockedRole ?? "manager";
 
-  const [selectedLoginRole, setSelectedLoginRole] = useState<StaffRole>(
-    lockedRole ?? "manager"
+  // Supabase Auth state (used strictly when dataMode === "supabase")
+  const [authChecking, setAuthChecking] = useState<boolean>(isSupabaseMode);
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [authUserEmail, setAuthUserEmail] = useState<string | undefined>(undefined);
+  const [membership, setMembership] = useState<StaffMembership | null>(null);
+  const [opsHydrated, setOpsHydrated] = useState<boolean>(!isSupabaseMode);
+
+  // Local Demo PIN state (used strictly when dataMode === "local")
+  const authScope = getRoleAuthScope(targetPortal);
+  const [selectedLoginRole, setSelectedLoginRole] = useState<StaffRole>(targetPortal);
+  const [localAuthed, setLocalAuthed] = useState(() =>
+    !isSupabaseMode && hasValidSession(authScope)
   );
-  const [authed, setAuthed] = useState(() => hasValidSession(authScope));
   const [pinInput, setPinInput] = useState("");
   const [authError, setAuthError] = useState("");
+
+  const activeRole: StaffRole = useMemo(() => {
+    if (lockedRole) return lockedRole;
+    if (isSupabaseMode && membership) {
+      return membership.role === "super_admin" ? "manager" : membership.role;
+    }
+    return "manager";
+  }, [lockedRole, isSupabaseMode, membership]);
+
+  const roleConfig = STAFF_ROLE_CONFIG[activeRole];
+  const RoleIcon = ROLE_ICONS[activeRole];
 
   const [activeTab, setActiveTab] = useState<AdminTab>(roleConfig.allowedTabs[0]);
   const [managerDeptFocus, setManagerDeptFocus] = useState<RequestDepartment | "all">("all");
   const [staffLang, setStaffLang] = useState<"ar" | "en">(isAr ? "ar" : "en");
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [audioReady, setAudioReady] = useState(() => isAudioUnlocked());
+  const [incomingAlert, setIncomingAlert] = useState<{
+    id: string;
+    message: string;
+    roomNumber: string;
+  } | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const prevReqIdsRef = useRef<Set<string>>(new Set());
+  const alertSeededRef = useRef<boolean>(false);
+  const alertTimerRef = useRef<number | null>(null);
+
+  const resolveSupabaseUser = useCallback(
+    async (userId: string | null, email?: string) => {
+      if (!isSupabaseMode) return;
+      if (!userId) {
+        setAuthUserId(null);
+        setAuthUserEmail(undefined);
+        setMembership(null);
+        setOpsHydrated(false);
+        clearStaffOperationalState();
+        setAuthChecking(false);
+        return;
+      }
+      setAuthChecking(true);
+      setAuthUserId(userId);
+      setAuthUserEmail(email);
+      try {
+        const activeMembership = await fetchActiveStaffMembership(
+          userId,
+          hotelId,
+          email
+        );
+        setMembership(activeMembership);
+        setActiveStaffRole(activeMembership?.role ?? null);
+      } catch {
+        setMembership(null);
+        setActiveStaffRole(null);
+      } finally {
+        setAuthChecking(false);
+      }
+    },
+    [isSupabaseMode, hotelId, clearStaffOperationalState, setActiveStaffRole]
+  );
+
+  useEffect(() => {
+    if (!isSupabaseMode) return;
+    let active = true;
+
+    void getCurrentStaffAuthUser().then((user) => {
+      if (!active) return;
+      void resolveSupabaseUser(user?.id ?? null, user?.email);
+    });
+
+    const unsub = subscribeToStaffAuthChanges((user) => {
+      if (!active) return;
+      void resolveSupabaseUser(user?.id ?? null, user?.email);
+    });
+
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [isSupabaseMode, resolveSupabaseUser]);
+
+  const supabaseAuthorized = Boolean(
+    isSupabaseMode &&
+      authUserId &&
+      membership &&
+      canRoleAccessPortal(membership.role, targetPortal)
+  );
+
+  const authed = isSupabaseMode ? supabaseAuthorized : localAuthed;
+
+  // Hydrate operational tables + open single hotel-scoped Realtime channel
+  useEffect(() => {
+    if (!isSupabaseMode || !supabaseAuthorized || !hotelId || !membership) {
+      return;
+    }
+
+    let cancelled = false;
+    setOpsHydrated(false);
+
+    const loadOps = async () => {
+      try {
+        const data = await fetchStaffOperationalData(hotelId, membership.role);
+        if (!cancelled) {
+          hydrateStaffOperationalState(data);
+          setOpsHydrated(true);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.warn("Staff operational hydrate failed:", err);
+          setOpsHydrated(true);
+        }
+      }
+    };
+
+    void loadOps();
+
+    const unsubscribeRealtime = subscribeToHotelRealtime({
+      hotelId,
+      role: membership.role,
+      onRequestChange: applyRealtimeRequestChange,
+      onRoomChange: applyRealtimeRoomChange,
+      onStaySessionChange: applyRealtimeStaySessionChange,
+      onStatusChange: setRealtimeStatus,
+      onResyncNeeded: () => {
+        void loadOps();
+      },
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribeRealtime();
+    };
+  }, [
+    isSupabaseMode,
+    supabaseAuthorized,
+    hotelId,
+    membership,
+    hydrateStaffOperationalState,
+    applyRealtimeRequestChange,
+    applyRealtimeRoomChange,
+    applyRealtimeStaySessionChange,
+    setRealtimeStatus,
+  ]);
 
   const visibleRequests = useMemo(
     () => state.requests.filter((r) => isRequestVisibleToRole(r, activeRole)),
@@ -114,6 +299,72 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
       ).length,
     [visibleRequests]
   );
+
+  // Portal-wide incoming-order alert + audio chime across ALL tabs (not only LiveCommandCenter)
+  useEffect(() => {
+    const currentIds = new Set(visibleRequests.map((r) => r.id));
+    if (!authed || !opsHydrated) {
+      alertSeededRef.current = false;
+      prevReqIdsRef.current = currentIds;
+      return;
+    }
+    if (!alertSeededRef.current) {
+      alertSeededRef.current = true;
+      prevReqIdsRef.current = currentIds;
+      return;
+    }
+
+    const newlyArrived = visibleRequests.find((r) => !prevReqIdsRef.current.has(r.id));
+    if (newlyArrived) {
+      if (soundEnabled) {
+        const played = playNotificationChime();
+        if (played && !audioReady) setAudioReady(true);
+      }
+      const isReadyHandoff =
+        activeRole === "room_service" && newlyArrived.status === "ready_for_delivery";
+      const header = isReadyHandoff
+        ? t("staff.readyDeliveryAlert").replace("{room}", newlyArrived.roomNumber)
+        : t("staff.newOrderAlert").replace("{room}", newlyArrived.roomNumber);
+
+      setIncomingAlert({
+        id: newlyArrived.id,
+        roomNumber: newlyArrived.roomNumber,
+        message: `${header}: ${loc(newlyArrived.title)}`,
+      });
+      if (alertTimerRef.current !== null) {
+        window.clearTimeout(alertTimerRef.current);
+      }
+      alertTimerRef.current = window.setTimeout(() => {
+        alertTimerRef.current = null;
+        setIncomingAlert(null);
+      }, 6500);
+    }
+
+    prevReqIdsRef.current = currentIds;
+  }, [visibleRequests, authed, opsHydrated, soundEnabled, audioReady, activeRole, loc, t]);
+
+  useEffect(() => {
+    return () => {
+      if (alertTimerRef.current !== null) {
+        window.clearTimeout(alertTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSoundButtonClick = async () => {
+    if (!soundEnabled) {
+      setSoundEnabled(true);
+      const ok = await unlockNotificationAudio(true);
+      setAudioReady(ok);
+      return;
+    }
+    if (!audioReady) {
+      const ok = await unlockNotificationAudio(true);
+      setAudioReady(ok);
+      return;
+    }
+    setSoundEnabled(false);
+  };
 
   const handleStaffLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,7 +395,7 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
         navigate(targetConfig.route, { replace: true });
         return;
       }
-      setAuthed(true);
+      setLocalAuthed(true);
     } else {
       const fail = recordAuthFailure(targetScope);
       setAuthError(
@@ -158,14 +409,101 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
   };
 
   const handleSignOut = () => {
+    if (isSupabaseMode) {
+      void signOutStaff().finally(() => {
+        setAuthUserId(null);
+        setAuthUserEmail(undefined);
+        setMembership(null);
+        setOpsHydrated(false);
+        clearStaffOperationalState();
+      });
+      return;
+    }
     clearTimedSession(authScope);
-    setAuthed(false);
+    setLocalAuthed(false);
     setPinInput("");
     setAuthError("");
   };
 
-  // Strict Authentication Gate
-  if (!authed) {
+  // Supabase Mode: Catalog loading/error guard + Email/Password Supabase Auth gate
+  if (isSupabaseMode) {
+    if (catalogLoading) {
+      return (
+        <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4">
+          <div className="surface-card squircle-lg flex w-full max-w-sm flex-col items-center gap-3 p-8 text-center">
+            <Loader2 className="h-7 w-7 animate-spin text-[var(--accent-gold)]" />
+            <p className="text-xs font-semibold text-[var(--text-secondary)]">
+              {t("supabase.loadingCatalog")}
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    if (catalogError) {
+      return (
+        <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4">
+          <div className="surface-card squircle-lg w-full max-w-md space-y-4 p-6 text-center sm:p-8">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[16px] bg-red-500/15 text-red-500">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+            <h1 className="text-lg font-bold text-[var(--text-primary)]">
+              {t("supabase.catalogErrorTitle")}
+            </h1>
+            <p className="text-xs text-[var(--text-secondary)]">
+              {t("supabase.catalogErrorDesc")}
+            </p>
+            <button
+              type="button"
+              onClick={retryCatalogLoad}
+              className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[14px] py-3 text-xs font-bold"
+            >
+              <RefreshCw className="h-4 w-4" />
+              <span>{t("supabase.retry")}</span>
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (!authed) {
+      const targetConfig = STAFF_ROLE_CONFIG[targetPortal];
+      return (
+        <StaffAuthGate
+          targetPortal={targetPortal}
+          title={
+            lockedRole
+              ? isAr
+                ? `بوابة ${targetConfig.ar}`
+                : `${targetConfig.en} Portal`
+              : isAr
+              ? "تسجيل دخول الموظفين والإدارة"
+              : "Staff & Management Sign In"
+          }
+          subtitle={isAr ? targetConfig.subtitleAr : targetConfig.subtitleEn}
+          logoText={state.settings.logoText}
+          hotelName={loc(state.settings.hotelName)}
+          checking={authChecking}
+          membership={membership}
+          hasAuthUser={Boolean(authUserId)}
+          onAuthenticated={() => {
+            void getCurrentStaffAuthUser().then((user) => {
+              void resolveSupabaseUser(user?.id ?? null, user?.email);
+            });
+          }}
+          onSignedOut={() => {
+            setAuthUserId(null);
+            setAuthUserEmail(undefined);
+            setMembership(null);
+            clearStaffOperationalState();
+          }}
+        />
+      );
+    }
+  }
+
+  // Strict Local Demo Authentication Gate (only when dataMode === "local")
+  if (!isSupabaseMode && !authed) {
     const loginRole: StaffRole = lockedRole ?? selectedLoginRole;
     const loginConfig = STAFF_ROLE_CONFIG[loginRole];
     const LoginIcon = ROLE_ICONS[loginRole];
@@ -563,6 +901,29 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {isSupabaseMode && realtimeStatus !== "idle" && (
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                    realtimeStatus === "live"
+                      ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                      : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  }`}
+                >
+                  {realtimeStatus === "live" ? (
+                    <Wifi className="h-3 w-3" />
+                  ) : (
+                    <WifiOff className="h-3 w-3" />
+                  )}
+                  <span>{t(`realtime.${realtimeStatus}`)}</span>
+                </span>
+              )}
+
+              {isSupabaseMode && membership && (
+                <span className="hidden max-w-[160px] truncate rounded-full bg-[var(--bg-muted)] px-3 py-1 text-[11px] font-semibold text-[var(--text-secondary)] xl:inline-block">
+                  {membership.displayName || authUserEmail}
+                </span>
+              )}
+
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold lg:hidden ${roleConfig.badgeBgClass} ${roleConfig.accentTextClass}`}
               >
@@ -581,14 +942,27 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
 
               <button
                 type="button"
-                onClick={() => setSoundEnabled((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold"
+                onClick={() => void handleSoundButtonClick()}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                  !soundEnabled
+                    ? "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-muted)]"
+                    : audioReady
+                    ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                    : "border-amber-500/40 bg-amber-500/12 text-amber-800 dark:text-amber-200"
+                }`}
               >
                 {soundEnabled ? (
-                  <Volume2 className="h-3.5 w-3.5 text-emerald-500" />
+                  <Volume2 className="h-3.5 w-3.5" />
                 ) : (
-                  <VolumeX className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  <VolumeX className="h-3.5 w-3.5" />
                 )}
+                <span className="hidden sm:inline">
+                  {!soundEnabled
+                    ? t("staff.soundMuted")
+                    : audioReady
+                    ? t("staff.soundEnabled")
+                    : t("staff.enableSound")}
+                </span>
               </button>
 
               <button
@@ -644,6 +1018,62 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
           )}
 
           <main className="p-4 sm:p-6">
+            {!isSupabaseMode && (
+              <div className="print-hidden mb-4 flex items-center gap-2 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                <Info className="h-3.5 w-3.5 shrink-0 text-[var(--accent-gold)]" />
+                <span>{t("staff.localSyncHint")}</span>
+              </div>
+            )}
+
+            {incomingAlert && (
+              <div className="print-hidden surface-elevated mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-[16px] border-emerald-500/40 bg-emerald-500/12 px-4 py-3 text-xs font-bold text-emerald-800 dark:text-emerald-200">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Bell className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span className="truncate">{incomingAlert.message}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {safeActiveTab !== "requests" &&
+                    roleConfig.allowedTabs.includes("requests") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSelectTab("requests");
+                          setIncomingAlert(null);
+                        }}
+                        className="btn-primary rounded-full px-3 py-1 text-[11px] font-bold"
+                      >
+                        {t("staff.viewIncomingQueue")}
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={() => setIncomingAlert(null)}
+                    className="rounded-full p-1 hover:bg-emerald-500/20"
+                    aria-label={t("common.close")}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isSupabaseMode && staffMutationError && (
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-[14px] border border-red-500/35 bg-red-500/10 px-4 py-3 text-xs font-semibold text-red-700 dark:text-red-300">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  <span>{t("staff.saveError")}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={clearStaffMutationError}
+                  className="rounded-full p-1 hover:bg-red-500/15"
+                  aria-label={t("common.close")}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
             {safeActiveTab === "overview" &&
               roleConfig.allowedTabs.includes("overview") && (
                 <ManagerOverview
@@ -658,7 +1088,6 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
                 <LiveCommandCenter
                   role={activeRole}
                   staffLang={staffLang}
-                  soundEnabled={soundEnabled}
                   initialDeptFilter={activeRole === "manager" ? managerDeptFocus : "all"}
                 />
               )}
@@ -668,18 +1097,36 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
               )}
             {safeActiveTab === "kitchen_stock" &&
               roleConfig.allowedTabs.includes("kitchen_stock") && (
-                <KitchenStockManager />
+                <KitchenStockManager
+                  canEditBuffet={
+                    !isSupabaseMode ||
+                    membership?.role === "manager" ||
+                    membership?.role === "super_admin"
+                  }
+                />
               )}
             {safeActiveTab === "rooms" &&
               roleConfig.allowedTabs.includes("rooms") && (
-                <RoomStatusGrid role={activeRole} />
+                <RoomStatusGrid
+                  role={activeRole}
+                  authRole={isSupabaseMode ? membership?.role : undefined}
+                />
               )}
             {safeActiveTab === "cms" &&
               roleConfig.allowedTabs.includes("cms") && <CmsManager />}
             {safeActiveTab === "analytics" &&
               roleConfig.allowedTabs.includes("analytics") && <AnalyticsView />}
             {safeActiveTab === "website" &&
-              roleConfig.allowedTabs.includes("website") && <WebsiteModuleTab />}
+              roleConfig.allowedTabs.includes("website") && (
+                <WebsiteModuleTab
+                  canManageBookings={
+                    !isSupabaseMode ||
+                    membership?.role === "manager" ||
+                    membership?.role === "super_admin" ||
+                    membership?.role === "reception"
+                  }
+                />
+              )}
           </main>
         </div>
       </div>

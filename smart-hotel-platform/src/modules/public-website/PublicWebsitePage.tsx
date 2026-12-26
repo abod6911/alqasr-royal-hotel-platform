@@ -1,8 +1,11 @@
 import { useState } from "react";
 import {
+  AlertTriangle,
   Coffee,
+  Loader2,
   MapPin,
   Phone,
+  RefreshCw,
   ShieldCheck,
   Wifi,
 } from "lucide-react";
@@ -15,8 +18,10 @@ import { PanoramicViewer360 } from "./PanoramicViewer360";
 import { RoomCatalog } from "./RoomCatalog";
 
 export function PublicWebsitePage() {
-  const { state } = useHotelStore();
-  const { lang, setLang, loc } = useLanguage();
+  const { state, dataMode, catalogLoading, catalogError, retryCatalogLoad } =
+    useHotelStore();
+  const isSupabaseMode = dataMode === "supabase";
+  const { lang, setLang, loc, t } = useLanguage();
   const isAr = lang === "ar";
 
   const [checkIn, setCheckIn] = useState("2026-12-20");
@@ -29,6 +34,45 @@ export function PublicWebsitePage() {
   const [bookingCategory, setBookingCategory] = useState<RoomCategory | null>(
     null
   );
+
+  if (isSupabaseMode && catalogLoading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4">
+        <div className="surface-card squircle-lg flex w-full max-w-sm flex-col items-center gap-3 p-8 text-center">
+          <Loader2 className="h-7 w-7 animate-spin text-[var(--accent-gold)]" />
+          <p className="text-xs font-semibold text-[var(--text-secondary)]">
+            {t("supabase.loadingCatalog")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isSupabaseMode && catalogError) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4">
+        <div className="surface-card squircle-lg w-full max-w-md space-y-4 p-6 text-center sm:p-8">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[16px] bg-red-500/15 text-red-500">
+            <AlertTriangle className="h-6 w-6" />
+          </div>
+          <h1 className="text-lg font-bold text-[var(--text-primary)]">
+            {t("supabase.catalogErrorTitle")}
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {t("supabase.catalogErrorDesc")}
+          </p>
+          <button
+            type="button"
+            onClick={retryCatalogLoad}
+            className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[14px] py-3 text-xs font-bold"
+          >
+            <RefreshCw className="h-4 w-4" />
+            <span>{t("supabase.retry")}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-dvh bg-[var(--bg-canvas)] pb-28">
@@ -82,11 +126,15 @@ export function PublicWebsitePage() {
         {/* Hero Section */}
         <section className="surface-card squircle-lg relative overflow-hidden">
           <div className="relative h-[420px] sm:h-[500px]">
-            <img
-              src={state.settings.heroImageUrl}
-              alt={loc(state.settings.hotelName)}
-              className="h-full w-full object-cover"
-            />
+            {state.settings.heroImageUrl ? (
+              <img
+                src={state.settings.heroImageUrl}
+                alt={loc(state.settings.hotelName)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="h-full w-full bg-zinc-900" />
+            )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15" />
 
             <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-10">

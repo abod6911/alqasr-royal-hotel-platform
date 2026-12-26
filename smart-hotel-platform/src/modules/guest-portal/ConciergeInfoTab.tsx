@@ -8,18 +8,22 @@ import {
   ChevronDown,
   Coffee,
   ExternalLink,
+  Loader2,
   MapPin,
   Search,
   Star,
 } from "lucide-react";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { sanitizeSafeUrl } from "../../services/securityService";
 import type {
   CityGuidePlace,
   CityPlaceCategory,
   FaqItem,
+  GuestRequest,
   HotelEvent,
   HotelSettings,
+  LocalizedText,
 } from "../../types/hotel";
 import { QiblaCompassCard } from "./QiblaCompassCard";
 
@@ -29,6 +33,11 @@ interface ConciergeInfoTabProps {
   events: HotelEvent[];
   faqs: FaqItem[];
   cityGuide: CityGuidePlace[];
+  requestsOverride?: GuestRequest[];
+  onSubmitEventAsync?: (input: {
+    title: LocalizedText;
+    originalText: string;
+  }) => Promise<{ ok: boolean; errorMessage?: string }>;
   onFeedback: (msg: string, kind?: "success" | "error") => void;
   onOpenBuffet: () => void;
 }
@@ -62,10 +71,12 @@ export function ConciergeInfoTab({
   events,
   faqs,
   cityGuide,
+  requestsOverride,
+  onSubmitEventAsync,
   onFeedback,
   onOpenBuffet,
 }: ConciergeInfoTabProps) {
-  const { submitRequest } = useHotelStore();
+  const { state, submitRequest } = useHotelStore();
   const { t, loc, lang } = useLanguage();
 
   const [guideTab, setGuideTab] = useState<GuideTab>("prayer");
@@ -73,6 +84,36 @@ export function ConciergeInfoTab({
   const [openFaqId, setOpenFaqId] = useState<string | null>(faqs[0]?.id ?? null);
   const [cityFilter, setCityFilter] = useState<CityPlaceCategory | "all">("all");
   const [reservedEventIds, setReservedEventIds] = useState<Record<string, boolean>>({});
+  const [reservingEventId, setReservingEventId] = useState<string | null>(null);
+
+  const sourceRequests = requestsOverride ?? state.requests;
+
+  const persistedReservedIds = useMemo(() => {
+    const matched = new Set<string>();
+    const roomMsgs = sourceRequests.filter(
+      (r) =>
+        r.roomNumber === roomNumber &&
+        r.kind === "concierge_message" &&
+        r.status !== "declined"
+    );
+    for (const ev of events) {
+      if (
+        roomMsgs.some(
+          (r) =>
+            (r.title?.ar && r.title.ar.includes(ev.title.ar)) ||
+            (r.title?.en && r.title.en.includes(ev.title.en))
+        )
+      ) {
+        matched.add(ev.id);
+      }
+    }
+    return matched;
+  }, [sourceRequests, roomNumber, events]);
+
+  const safeReviewUrl = useMemo(
+    () => sanitizeSafeUrl(settings.externalReviewLink),
+    [settings.externalReviewLink]
+  );
 
   const filteredFaqs = useMemo(() => {
     const q = faqQuery.trim().toLowerCase();
@@ -90,19 +131,39 @@ export function ConciergeInfoTab({
     );
   }, [cityGuide, cityFilter]);
 
-  const handleReserveEvent = (ev: HotelEvent) => {
+  const handleReserveEvent = async (ev: HotelEvent) => {
+    if (reservingEventId) return;
+    const title: LocalizedText = {
+      ar: `حجز فعالية: ${ev.title.ar}`,
+      en: `Event Booking: ${ev.title.en}`,
+      fr: `Réservation : ${ev.title.fr ?? ev.title.en}`,
+      tr: `Etkinlik: ${ev.title.tr ?? ev.title.en}`,
+    };
+    const originalText = `${loc(ev.title)} (${ev.timeLabel})`;
+
+    if (onSubmitEventAsync) {
+      setReservingEventId(ev.id);
+      try {
+        const res = await onSubmitEventAsync({ title, originalText });
+        if (!res.ok) {
+          onFeedback(res.errorMessage || t("guest.requestFailed"), "error");
+          return;
+        }
+        setReservedEventIds((prev) => ({ ...prev, [ev.id]: true }));
+        onFeedback(`${t("requests.sentTo")} ${t("dept.reception")}`, "success");
+      } finally {
+        setReservingEventId(null);
+      }
+      return;
+    }
+
     const outcome = submitRequest({
       roomNumber,
       kind: "concierge_message",
       department: "reception",
-      title: {
-        ar: `حجز فعالية: ${ev.title.ar}`,
-        en: `Event Booking: ${ev.title.en}`,
-        fr: `Réservation : ${ev.title.fr ?? ev.title.en}`,
-        tr: `Etkinlik: ${ev.title.tr ?? ev.title.en}`,
-      },
+      title,
       originalLang: lang,
-      originalText: `${loc(ev.title)} (${ev.timeLabel})`,
+      originalText,
     });
     if (!outcome.ok) {
       if (outcome.errorCode === "rate_limit_burst") {
@@ -209,8 +270,16 @@ export function ConciergeInfoTab({
               </h3>
             </div>
             <div className="space-y-2.5">
-              {events.map((ev) => {
-                const reserved = Boolean(reservedEventIds[ev.id]);
+              {events.length === 0 ? (
+                <p className="rounded-[14px] bg-[var(--bg-muted)]/60 p-5 text-center text-xs text-[var(--text-muted)]">
+                  {lang === "ar"
+                    ? "لا توجد فعاليات مجدولة حالياً."
+                    : "No events are scheduled right now."}
+                </p>
+              ) : (
+              events.map((ev) => {
+                const reserved =
+                  Boolean(reservedEventIds[ev.id]) || persistedReservedIds.has(ev.id);
                 return (
                   <div
                     key={ev.id}
@@ -228,15 +297,17 @@ export function ConciergeInfoTab({
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.93 }}
-                      disabled={reserved}
+                      disabled={reserved || reservingEventId !== null}
                       onClick={() => handleReserveEvent(ev)}
-                      className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+                      className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition disabled:opacity-60 ${
                         reserved
                           ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                           : "btn-primary"
                       }`}
                     >
-                      {reserved ? (
+                      {reservingEventId === ev.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : reserved ? (
                         <span className="inline-flex items-center gap-1">
                           <Check className="h-3 w-3" />
                           {t("concierge.booked")}
@@ -247,7 +318,7 @@ export function ConciergeInfoTab({
                     </motion.button>
                   </div>
                 );
-              })}
+              }))}
             </div>
           </section>
         </div>
@@ -281,7 +352,14 @@ export function ConciergeInfoTab({
         </div>
 
         <div className="space-y-2.5">
-          {filteredPlaces.map((place) => {
+          {filteredPlaces.length === 0 ? (
+            <p className="rounded-[14px] bg-[var(--bg-muted)]/60 p-5 text-center text-xs text-[var(--text-muted)]">
+              {lang === "ar"
+                ? "لا توجد أماكن مطابقة لهذا التصنيف."
+                : "No places match this filter."}
+            </p>
+          ) : (
+          filteredPlaces.map((place) => {
             const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
               place.mapQuery
             )}`;
@@ -339,7 +417,7 @@ export function ConciergeInfoTab({
                 </div>
               </div>
             );
-          })}
+          }))}
         </div>
       </section>
       )}
@@ -364,7 +442,14 @@ export function ConciergeInfoTab({
         </div>
 
         <div className="divide-y divide-[var(--border-hairline)]">
-          {filteredFaqs.map((faq) => {
+          {filteredFaqs.length === 0 ? (
+            <p className="rounded-[12px] bg-[var(--bg-muted)]/60 p-5 text-center text-xs text-[var(--text-muted)]">
+              {lang === "ar"
+                ? "لا توجد نتائج مطابقة لبحثك."
+                : "No matching questions found."}
+            </p>
+          ) : (
+          filteredFaqs.map((faq) => {
             const isOpen = openFaqId === faq.id;
             return (
               <div key={faq.id} className="py-2.5">
@@ -397,13 +482,13 @@ export function ConciergeInfoTab({
                 </AnimatePresence>
               </div>
             );
-          })}
+          }))}
         </div>
       </section>
 
-      {settings.externalReviewLink.trim().length > 0 && (
+      {safeReviewUrl && (
         <a
-          href={settings.externalReviewLink.trim()}
+          href={safeReviewUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="surface-card squircle-card flex items-center justify-between p-4 text-sm font-semibold text-[var(--text-primary)] transition hover:bg-[var(--accent-soft)]"

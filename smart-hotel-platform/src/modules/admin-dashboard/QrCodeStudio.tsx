@@ -15,6 +15,7 @@ import { QrCodeCanvas } from "../../components/QrCodeCanvas";
 import { STAFF_ROLE_CONFIG, STAFF_ROLE_ORDER } from "../../config/staffRoles";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { buildWifiQrPayload, copyToClipboard } from "../../utils/wifi";
 import type { StaffRole } from "../../types/hotel";
 
 interface QrCodeStudioProps {
@@ -154,10 +155,14 @@ async function downloadBrandedQrCard(opts: BrandedCardOptions): Promise<void> {
 }
 
 export function QrCodeStudio({ role }: QrCodeStudioProps) {
-  const { state } = useHotelStore();
-  const { lang, loc } = useLanguage();
+  const { state, dataMode } = useHotelStore();
+  const isSupabaseMode = dataMode === "supabase";
+  const { lang, loc, t } = useLanguage();
   const isAr = lang === "ar";
   const isManager = role === "manager";
+  const hasWifiCredentials = Boolean(
+    state.settings.wifiSsid && state.settings.wifiPassword
+  );
 
   const [mode, setMode] = useState<StudioMode>("rooms");
   const [floorFilter, setFloorFilter] = useState<number | "all">("all");
@@ -168,7 +173,10 @@ export function QrCodeStudio({ role }: QrCodeStudioProps) {
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const hotelName = loc(state.settings.hotelName);
-  const wifiPayload = `WIFI:T:WPA;S:${state.settings.wifiSsid};P:${state.settings.wifiPassword};;`;
+  const wifiPayload = buildWifiQrPayload(
+    state.settings.wifiSsid,
+    state.settings.wifiPassword
+  );
 
   const floors = useMemo(() => {
     return Array.from(new Set(state.rooms.map((r) => r.floor))).sort((a, b) => a - b);
@@ -188,13 +196,11 @@ export function QrCodeStudio({ role }: QrCodeStudioProps) {
   }, [state.rooms, state.categories, floorFilter, query, loc]);
 
   const copyLink = async (id: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Ignore clipboard fallback
+    const ok = await copyToClipboard(text);
+    if (ok) {
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800);
     }
-    setCopiedId(id);
-    window.setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800);
   };
 
   const handleDownloadRoom = async (roomNumber: string, categoryName: string) => {
@@ -251,7 +257,7 @@ export function QrCodeStudio({ role }: QrCodeStudioProps) {
         titleText: cfg.ar,
         subtitleText: cfg.route,
         footerAr: "بوابة موظفين معزولة — امسح للدخول",
-        footerEn: "Isolated Staff Portal — PIN Required",
+        footerEn: "Isolated Staff Portal — Auth Required",
       });
     } finally {
       setDownloadingId(null);
@@ -326,6 +332,11 @@ export function QrCodeStudio({ role }: QrCodeStudioProps) {
       {/* ROOMS MODE */}
       {mode === "rooms" && (
         <div className="space-y-4">
+          {isSupabaseMode && (
+            <div className="print-hidden rounded-[14px] border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs font-medium text-amber-800 dark:text-amber-200">
+              {t("qr.staticRoomNote")}
+            </div>
+          )}
           <div className="print-hidden flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap gap-1.5">
               <button
@@ -446,7 +457,12 @@ export function QrCodeStudio({ role }: QrCodeStudioProps) {
 
       {/* MASTER WI-FI QR MODE */}
       {mode === "wifi" && (
-        <div className="mx-auto max-w-md">
+        <div className="mx-auto max-w-md space-y-3">
+          {isSupabaseMode && !hasWifiCredentials && (
+            <div className="rounded-[14px] border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-xs font-medium text-amber-800 dark:text-amber-200">
+              {t("qr.wifiPrivateNote")}
+            </div>
+          )}
           <article className="qr-print-card surface-card squircle-lg p-5 text-center">
             <div className="rounded-[22px] border border-[#C6A45C]/50 bg-[#FAF8F3] p-6 text-[#141416]">
               <span className="font-editorial text-2xl font-bold tracking-widest text-[#A67C2E]">
@@ -524,7 +540,13 @@ export function QrCodeStudio({ role }: QrCodeStudioProps) {
                     <QrCodeCanvas value={portalUrl} size={140} />
                   </div>
                   <p className="mt-2 text-[10px] font-bold text-[#52525B]">
-                    {isAr ? "يتطلب رمز القسم السري" : "Protected by Department PIN"}
+                    {isSupabaseMode
+                      ? isAr
+                        ? "يتطلب تسجيل دخول الموظف (بريد وكلمة مرور)"
+                        : "Staff Email Sign-In Required"
+                      : isAr
+                      ? "يتطلب رمز القسم السري"
+                      : "Protected by Department PIN"}
                   </p>
                 </div>
 

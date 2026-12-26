@@ -4,6 +4,7 @@ import { Check, Copy, Download, QrCode, Wifi } from "lucide-react";
 import { QrCodeCanvas } from "../../components/QrCodeCanvas";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { buildIosWifiProfile } from "../../services/securityService";
+import { buildWifiQrPayload, copyToClipboard } from "../../utils/wifi";
 
 interface WifiQuickCardProps {
   ssid: string;
@@ -23,13 +24,11 @@ export function WifiQuickCard({
   const [showQr, setShowQr] = useState(defaultShowQr);
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(password);
-    } catch {
-      // Clipboard fallback ignored
+    const ok = await copyToClipboard(password);
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
     }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownloadIosProfile = () => {
@@ -43,7 +42,7 @@ export function WifiQuickCard({
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const wifiQrPayload = `WIFI:T:WPA;S:${ssid};P:${password};;`;
+  const wifiQrPayload = buildWifiQrPayload(ssid, password);
 
   return (
     <section className="surface-card squircle-lg space-y-4 p-5">

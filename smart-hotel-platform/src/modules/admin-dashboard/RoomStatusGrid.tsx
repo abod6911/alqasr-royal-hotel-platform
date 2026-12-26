@@ -1,11 +1,16 @@
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  AlertTriangle,
   Check,
   Copy,
   ExternalLink,
   KeyRound,
+  Loader2,
   Lock,
+  LogIn,
+  LogOut,
+  Printer,
   QrCode,
   Unlock,
   Wrench,
@@ -14,10 +19,18 @@ import {
 import { QrCodeCanvas } from "../../components/QrCodeCanvas";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import {
+  buildWelcomeSlipUrl,
+  validateCheckInDates,
+  type StaffAuthRole,
+} from "../../services/supabaseStaffHelpers";
+import { copyToClipboard } from "../../utils/wifi";
 import type { Room, RoomStatus, StaffRole } from "../../types/hotel";
+import type { CheckinRoomSessionResult } from "../../types/supabase";
 
 interface RoomStatusGridProps {
   role?: StaffRole;
+  authRole?: StaffAuthRole;
 }
 
 const ALL_STATUSES: RoomStatus[] = [
@@ -46,20 +59,122 @@ function statusStyle(status: RoomStatus): string {
   }
 }
 
-export function RoomStatusGrid({ role = "manager" }: RoomStatusGridProps) {
-  const { state, setRoomStatus, updateRoomPin } = useHotelStore();
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function addDaysIso(days: number): string {
+  return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+export function RoomStatusGrid({ role = "manager", authRole }: RoomStatusGridProps) {
+  const {
+    state,
+    dataMode,
+    activeStaySessions,
+    setRoomStatus,
+    updateRoomPin,
+    checkinRoom,
+    checkoutRoom,
+  } = useHotelStore();
+  const isSupabaseMode = dataMode === "supabase";
   const { t, loc, lang } = useLanguage();
   const isAr = lang === "ar";
   const isHousekeeping = role === "housekeeping";
+  const canManageStaySessions =
+    isSupabaseMode &&
+    (authRole === "super_admin" ||
+      authRole === "manager" ||
+      authRole === "reception" ||
+      (!authRole && (role === "manager" || role === "reception")));
 
   const [statusFilter, setStatusFilter] = useState<RoomStatus | "all">("all");
   const [selectedRoomNumber, setSelectedRoomNumber] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
+  // Supabase Check-In / Check-Out & One-Time Welcome Slip state
+  const [checkInGuestName, setCheckInGuestName] = useState("");
+  const [checkInDate, setCheckInDate] = useState(todayIso);
+  const [checkOutDate, setCheckOutDate] = useState(() => addDaysIso(2));
+  const [checkInOpen, setCheckInOpen] = useState(false);
+  const [checkInError, setCheckInError] = useState("");
+  const [checkInBusy, setCheckInBusy] = useState(false);
+  const [checkOutConfirmOpen, setCheckOutConfirmOpen] = useState(false);
+  const [checkOutBusy, setCheckOutBusy] = useState(false);
+  const [welcomeSlip, setWelcomeSlip] = useState<{
+    result: CheckinRoomSessionResult;
+    guestName: string;
+    checkOutDate: string;
+  } | null>(null);
+  const [copiedSlipPin, setCopiedSlipPin] = useState(false);
+  const [copiedSlipLink, setCopiedSlipLink] = useState(false);
+
   const selectedRoom: Room | null = useMemo(() => {
     if (!selectedRoomNumber) return null;
     return state.rooms.find((r) => r.roomNumber === selectedRoomNumber) ?? null;
   }, [state.rooms, selectedRoomNumber]);
+
+  const activeSessionForSelected = useMemo(() => {
+    if (!selectedRoom) return null;
+    return activeStaySessions.find((s) => s.roomId === selectedRoom.id) ?? null;
+  }, [activeStaySessions, selectedRoom]);
+
+  const handleOpenCheckIn = () => {
+    setCheckInGuestName(selectedRoom?.guestName ?? "");
+    setCheckInDate(todayIso());
+    setCheckOutDate(addDaysIso(2));
+    setCheckInError("");
+    setCheckInOpen(true);
+  };
+
+  const handleCheckInSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRoom || checkInBusy) return;
+    const dateCheck = validateCheckInDates(checkInDate, checkOutDate);
+    if (!dateCheck.valid) {
+      setCheckInError(t("checkin.invalidDates"));
+      return;
+    }
+    if (!checkInGuestName.trim()) return;
+
+    setCheckInError("");
+    setCheckInBusy(true);
+    try {
+      const result = await checkinRoom(
+        selectedRoom.id,
+        checkInGuestName.trim(),
+        checkInDate,
+        checkOutDate
+      );
+      setCheckInOpen(false);
+      setWelcomeSlip({
+        result,
+        guestName: checkInGuestName.trim(),
+        checkOutDate,
+      });
+    } catch (err) {
+      setCheckInError(
+        err instanceof Error ? err.message : t("staff.saveError")
+      );
+    } finally {
+      setCheckInBusy(false);
+    }
+  };
+
+  const handleCheckOutConfirm = async () => {
+    if (!selectedRoom || checkOutBusy) return;
+    setCheckOutBusy(true);
+    try {
+      await checkoutRoom(selectedRoom.id);
+      setCheckOutConfirmOpen(false);
+    } catch (err) {
+      setCheckInError(
+        err instanceof Error ? err.message : t("staff.saveError")
+      );
+    } finally {
+      setCheckOutBusy(false);
+    }
+  };
 
   const filteredRooms = useMemo(() => {
     return state.rooms.filter(
@@ -78,13 +193,11 @@ export function RoomStatusGrid({ role = "manager" }: RoomStatusGridProps) {
   };
 
   const handleCopyUrl = async (url: string) => {
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      // Ignore clipboard fallback
+    const ok = await copyToClipboard(url);
+    if (ok) {
+      setCopiedUrl(true);
+      window.setTimeout(() => setCopiedUrl(false), 1800);
     }
-    setCopiedUrl(true);
-    window.setTimeout(() => setCopiedUrl(false), 1800);
   };
 
   return (
@@ -295,34 +408,79 @@ export function RoomStatusGrid({ role = "manager" }: RoomStatusGridProps) {
               </div>
             </div>
 
-            {/* Room PIN Control & QR (hidden for housekeeping) */}
+            {/* Room Stay Session Controls (Supabase) OR Legacy Local PIN Control */}
             {!isHousekeeping && (
               <>
-                <div className="mt-4 flex items-center justify-between gap-3 rounded-[14px] bg-[var(--bg-muted)] p-3.5">
-                  <div className="flex items-center gap-2">
-                    <KeyRound className="h-4 w-4 text-[var(--accent-gold)]" />
-                    <div>
-                      <span className="block text-xs font-bold text-[var(--text-primary)]">
-                        {isAr ? "رمز PIN للغرفة" : "Room Security PIN"}
-                      </span>
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        {isAr ? "للموافقة على الطلبات المدفوعة" : "For optional paid-order verification"}
-                      </span>
+                {isSupabaseMode ? (
+                  canManageStaySessions && (
+                    <div className="mt-4 space-y-2.5 rounded-[14px] bg-[var(--bg-muted)] p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="block text-xs font-bold text-[var(--text-primary)]">
+                            {activeSessionForSelected
+                              ? `${isAr ? "إقامة نشطة:" : "Active Stay:"} ${activeSessionForSelected.guestName}`
+                              : isAr
+                              ? "لا توجد جلسة إقامة نشطة"
+                              : "No Active Stay Session"}
+                          </span>
+                          {activeSessionForSelected && (
+                            <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                              {activeSessionForSelected.checkInDate} →{" "}
+                              {activeSessionForSelected.checkOutDate}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={handleOpenCheckIn}
+                          className="btn-primary inline-flex flex-1 items-center justify-center gap-1.5 rounded-[11px] px-3 py-2 text-xs font-bold"
+                        >
+                          <LogIn className="h-3.5 w-3.5" />
+                          <span>{t("checkin.button")}</span>
+                        </button>
+                        {activeSessionForSelected && (
+                          <button
+                            type="button"
+                            onClick={() => setCheckOutConfirmOpen(true)}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[11px] bg-red-600/15 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-600/25 dark:text-red-400"
+                          >
+                            <LogOut className="h-3.5 w-3.5" />
+                            <span>{t("checkout.button")}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
+                  )
+                ) : (
+                  <div className="mt-4 flex items-center justify-between gap-3 rounded-[14px] bg-[var(--bg-muted)] p-3.5">
+                    <div className="flex items-center gap-2">
+                      <KeyRound className="h-4 w-4 text-[var(--accent-gold)]" />
+                      <div>
+                        <span className="block text-xs font-bold text-[var(--text-primary)]">
+                          {isAr ? "رمز PIN للغرفة" : "Room Security PIN"}
+                        </span>
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          {isAr ? "للموافقة على الطلبات المدفوعة" : "For optional paid-order verification"}
+                        </span>
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={selectedRoom.pinCode}
+                      onChange={(e) =>
+                        updateRoomPin(
+                          selectedRoom.roomNumber,
+                          e.target.value.replace(/\D/g, "").slice(0, 4)
+                        )
+                      }
+                      className="w-20 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-center font-mono text-sm font-bold text-[var(--text-primary)] outline-none"
+                    />
                   </div>
-                  <input
-                    type="text"
-                    maxLength={4}
-                    value={selectedRoom.pinCode}
-                    onChange={(e) =>
-                      updateRoomPin(
-                        selectedRoom.roomNumber,
-                        e.target.value.replace(/\D/g, "").slice(0, 4)
-                      )
-                    }
-                    className="w-20 rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-center font-mono text-sm font-bold text-[var(--text-primary)] outline-none"
-                  />
-                </div>
+                )}
 
                 {/* Dedicated QR Code & NFC URL */}
                 <div className="mt-4 flex flex-col items-center gap-3 rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-4">
@@ -393,6 +551,235 @@ export function RoomStatusGrid({ role = "manager" }: RoomStatusGridProps) {
           </div>
         </div>
       )}
+
+      {/* Check-In Modal (Supabase Mode) */}
+      {checkInOpen && selectedRoom && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="surface-elevated squircle-lg w-full max-w-md p-5">
+            <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
+              <h3 className="text-base font-bold text-[var(--text-primary)]">
+                {t("checkin.title")} — #{selectedRoom.roomNumber}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCheckInOpen(false)}
+                className="rounded-full p-2 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCheckInSubmit} className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[var(--text-secondary)]">
+                  {t("checkin.guestName")}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={checkInGuestName}
+                  onChange={(e) => setCheckInGuestName(e.target.value)}
+                  className="w-full rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2.5 text-sm outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[var(--text-secondary)]">
+                    {t("checkin.checkInDate")}
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={checkInDate}
+                    onChange={(e) => {
+                      setCheckInDate(e.target.value);
+                      setCheckInError("");
+                    }}
+                    className="w-full rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[var(--text-secondary)]">
+                    {t("checkin.checkOutDate")}
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={checkOutDate}
+                    min={checkInDate}
+                    onChange={(e) => {
+                      setCheckOutDate(e.target.value);
+                      setCheckInError("");
+                    }}
+                    className="w-full rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs outline-none"
+                  />
+                </div>
+              </div>
+
+              {checkInError && (
+                <p className="rounded-[10px] bg-red-500/12 px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400">
+                  {checkInError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={checkInBusy || !checkInGuestName.trim()}
+                className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[14px] py-3 text-sm font-bold disabled:opacity-50"
+              >
+                {checkInBusy && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>
+                  {checkInBusy ? t("checkin.submitting") : t("checkin.button")}
+                </span>
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Check-Out Confirmation Modal */}
+      {checkOutConfirmOpen && selectedRoom && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="surface-elevated squircle-lg w-full max-w-md space-y-4 p-5">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] bg-red-500/15 text-red-500">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[var(--text-primary)]">
+                  {t("checkout.confirmTitle")} — #{selectedRoom.roomNumber}
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  {t("checkout.confirmDesc")}
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setCheckOutConfirmOpen(false)}
+                className="flex-1 rounded-[12px] border border-[var(--border-strong)] py-2.5 text-xs font-semibold"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                disabled={checkOutBusy}
+                onClick={() => void handleCheckOutConfirm()}
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-[12px] bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-500 disabled:opacity-50"
+              >
+                {checkOutBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>
+                  {checkOutBusy ? t("checkout.submitting") : t("checkout.button")}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* One-Time Welcome Slip Modal (Plaintext 6-digit PIN + Signed QR) */}
+      {welcomeSlip && (() => {
+        const origin = typeof window !== "undefined" ? window.location.origin : "";
+        const slipUrl = buildWelcomeSlipUrl(
+          origin,
+          welcomeSlip.result.room_number,
+          welcomeSlip.result.stay_token
+        );
+        return (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+            <div className="qr-print-card surface-elevated squircle-lg max-h-[92vh] w-full max-w-md space-y-4 overflow-y-auto p-6 text-center">
+              <div className="print-hidden flex items-center justify-between">
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                  {t("checkin.welcomeTitle")}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setWelcomeSlip(null)}
+                  className="rounded-full p-1.5 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="rounded-[18px] border border-[#C6A45C]/50 bg-[#FAF8F3] p-5 text-[#141416]">
+                <span className="font-editorial text-lg font-bold tracking-widest text-[#A67C2E]">
+                  {state.settings.logoText}
+                </span>
+                <p className="mt-0.5 text-xs font-bold">{loc(state.settings.hotelName)}</p>
+                <div className="mx-auto my-2.5 h-px w-14 bg-[#C6A45C]" />
+                <p className="text-sm font-bold">
+                  {t("common.room")} #{welcomeSlip.result.room_number}
+                </p>
+                <p className="text-xs text-[#52525B]">
+                  {welcomeSlip.guestName} • {welcomeSlip.checkOutDate}
+                </p>
+
+                <div className="mt-3 rounded-[14px] bg-black/5 px-4 py-2.5">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-[#52525B]">
+                    {t("checkin.pinLabel")}
+                  </span>
+                  <span className="font-mono text-3xl font-extrabold tracking-[0.25em]" dir="ltr">
+                    {welcomeSlip.result.pin}
+                  </span>
+                </div>
+
+                <div className="mt-4 flex justify-center">
+                  <QrCodeCanvas value={slipUrl} size={172} />
+                </div>
+
+                <p className="mt-2 font-mono text-[10px] text-[#52525B] break-all" dir="ltr">
+                  {slipUrl}
+                </p>
+              </div>
+
+              <div className="print-hidden rounded-[12px] border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                {t("checkin.oneTimeNotice")}
+              </div>
+
+              <div className="print-hidden grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await copyToClipboard(welcomeSlip.result.pin);
+                    if (ok) {
+                      setCopiedSlipPin(true);
+                      window.setTimeout(() => setCopiedSlipPin(false), 1800);
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1 rounded-[11px] border border-[var(--border-strong)] py-2 text-[11px] font-semibold"
+                >
+                  {copiedSlipPin ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copiedSlipPin ? t("common.copied") : t("checkin.copyPin")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await copyToClipboard(slipUrl);
+                    if (ok) {
+                      setCopiedSlipLink(true);
+                      window.setTimeout(() => setCopiedSlipLink(false), 1800);
+                    }
+                  }}
+                  className="inline-flex items-center justify-center gap-1 rounded-[11px] border border-[var(--border-strong)] py-2 text-[11px] font-semibold"
+                >
+                  {copiedSlipLink ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copiedSlipLink ? t("common.copied") : t("checkin.copyLink")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="btn-primary inline-flex items-center justify-center gap-1 rounded-[11px] py-2 text-[11px] font-bold"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>{t("checkin.printSlip")}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

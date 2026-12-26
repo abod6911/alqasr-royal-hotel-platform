@@ -1,6 +1,15 @@
-import React, { useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, Coffee, Minus, Plus, ShoppingBag, Utensils, X } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  AlertTriangle,
+  Coffee,
+  Loader2,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Utensils,
+  X,
+} from "lucide-react";
 import { useLanguage } from "../../contexts/LanguageContext";
 import type {
   HotelSettings,
@@ -25,7 +34,7 @@ interface RoomServiceMenuProps {
     lines: OrderCartLine[],
     total: number,
     buffetBooking?: BuffetCartRequest | null
-  ) => boolean;
+  ) => boolean | Promise<boolean>;
 }
 
 interface FlyingParticle {
@@ -61,12 +70,15 @@ export function RoomServiceMenu({
   onPlaceOrder,
 }: RoomServiceMenuProps) {
   const { loc, t, lang } = useLanguage();
+  const prefersReducedMotion = useReducedMotion() ?? false;
   const [selectedCategory, setSelectedCategory] = useState<MenuCategoryKey | "buffet" | "all">(
     initialCategory ?? "all"
   );
+  const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
   const [cart, setCart] = useState<Record<string, { qty: number; notes: string }>>({});
   const [cartOpen, setCartOpen] = useState(false);
   const [fakeOrderAck, setFakeOrderAck] = useState(false);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
 
   // Buffet inline selection state
   const [buffetMode, setBuffetMode] = useState<"table" | "in_room">("table");
@@ -77,13 +89,31 @@ export function RoomServiceMenu({
 
   // Cinematic fly-to-cart state
   const cartBarRef = useRef<HTMLButtonElement | null>(null);
+  const flyerTimersRef = useRef<number[]>([]);
   const [flyers, setFlyers] = useState<FlyingParticle[]>([]);
   const [cartPulseKey, setCartPulseKey] = useState(0);
+
+  useEffect(() => {
+    if (initialCategory) {
+      setSelectedCategory(initialCategory);
+    }
+  }, [initialCategory]);
+
+  useEffect(() => {
+    const timers = flyerTimersRef.current;
+    return () => {
+      for (const timerId of timers) {
+        window.clearTimeout(timerId);
+      }
+      timers.length = 0;
+    };
+  }, []);
 
   const triggerFlyAnimation = (
     event: React.MouseEvent<HTMLButtonElement>,
     imageUrl?: string
   ) => {
+    if (prefersReducedMotion) return;
     const startRect = event.currentTarget.getBoundingClientRect();
     const targetRect = cartBarRef.current?.getBoundingClientRect();
     const targetX = targetRect
@@ -106,10 +136,12 @@ export function RoomServiceMenu({
       },
     ]);
 
-    window.setTimeout(() => {
+    const timerId = window.setTimeout(() => {
       setFlyers((prev) => prev.filter((p) => p.id !== id));
       setCartPulseKey((k) => k + 1);
+      flyerTimersRef.current = flyerTimersRef.current.filter((tId) => tId !== timerId);
     }, 620);
+    flyerTimersRef.current.push(timerId);
   };
 
   const visibleMenu = useMemo(() => {
@@ -189,15 +221,20 @@ export function RoomServiceMenu({
     });
   };
 
-  const handleCheckout = () => {
-    if (totalCount === 0 || !fakeOrderAck) return;
-    const accepted = onPlaceOrder(cartLines, totalAmount, buffetInCart);
-    if (accepted) {
-      setCart({});
-      setBuffetInCart(null);
-      setBuffetNote("");
-      setFakeOrderAck(false);
-      setCartOpen(false);
+  const handleCheckout = async () => {
+    if (totalCount === 0 || !fakeOrderAck || submittingOrder) return;
+    setSubmittingOrder(true);
+    try {
+      const accepted = await onPlaceOrder(cartLines, totalAmount, buffetInCart);
+      if (accepted) {
+        setCart({});
+        setBuffetInCart(null);
+        setBuffetNote("");
+        setFakeOrderAck(false);
+        setCartOpen(false);
+      }
+    } finally {
+      setSubmittingOrder(false);
     }
   };
 
@@ -336,9 +373,27 @@ export function RoomServiceMenu({
 
       {/* Menu Items List */}
       <div className="space-y-3">
+        {selectedCategory !== "buffet" && visibleMenu.length === 0 && (
+          <div className="surface-card squircle-card flex flex-col items-center justify-center gap-2 p-8 text-center">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-muted)] text-[var(--text-muted)]">
+              <Utensils className="h-5 w-5" />
+            </span>
+            <p className="text-xs font-medium text-[var(--text-muted)]">
+              {lang === "ar"
+                ? "لا توجد أصناف متاحة في هذا القسم حالياً."
+                : lang === "fr"
+                ? "Aucun plat disponible dans cette catégorie."
+                : lang === "tr"
+                ? "Bu kategoride henüz ürün bulunmuyor."
+                : "No dishes are currently listed in this category."}
+            </p>
+          </div>
+        )}
+
         {visibleMenu.map((item) => {
           const inCart = cart[item.id]?.qty ?? 0;
           const outOfStock = !item.available;
+          const imgBroken = Boolean(brokenImageIds[item.id]) || !item.imageUrl;
 
           return (
             <motion.article
@@ -351,13 +406,22 @@ export function RoomServiceMenu({
             >
               <div className="flex gap-3">
                 <div className="relative shrink-0">
-                  <img
-                    src={item.imageUrl}
-                    alt={loc(item.name)}
-                    className={`h-24 w-24 rounded-[16px] bg-[var(--bg-muted)] object-cover ${
-                      outOfStock ? "grayscale" : ""
-                    }`}
-                  />
+                  {imgBroken ? (
+                    <div className="flex h-24 w-24 items-center justify-center rounded-[16px] bg-[var(--bg-muted)] text-[var(--text-muted)]">
+                      <Utensils className="h-7 w-7 opacity-60" />
+                    </div>
+                  ) : (
+                    <img
+                      src={item.imageUrl}
+                      alt={loc(item.name)}
+                      onError={() =>
+                        setBrokenImageIds((prev) => ({ ...prev, [item.id]: true }))
+                      }
+                      className={`h-24 w-24 rounded-[16px] bg-[var(--bg-muted)] object-cover ${
+                        outOfStock ? "grayscale" : ""
+                      }`}
+                    />
+                  )}
                   {outOfStock && (
                     <span className="absolute inset-x-1 bottom-1 rounded-full bg-red-600/90 px-1.5 py-0.5 text-center text-[9px] font-bold text-white">
                       {t("dining.outOfStock")}
@@ -619,11 +683,12 @@ export function RoomServiceMenu({
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.97 }}
-                disabled={!fakeOrderAck}
+                disabled={!fakeOrderAck || submittingOrder}
                 onClick={handleCheckout}
-                className="btn-primary mt-4 w-full rounded-[16px] py-3.5 text-sm font-bold disabled:opacity-40"
+                className="btn-primary mt-4 inline-flex w-full items-center justify-center gap-2 rounded-[16px] py-3.5 text-sm font-bold disabled:opacity-40"
               >
-                {t("dining.placeOrder")}
+                {submittingOrder && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>{t("dining.placeOrder")}</span>
               </motion.button>
             </motion.div>
           </motion.div>

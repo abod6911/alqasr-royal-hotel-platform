@@ -23,6 +23,7 @@ const GOLD_SWATCHES = ["#A67C2E", "#D4AF37", "#0EA5E9", "#10B981", "#E11D48", "#
 export function CmsManager() {
   const {
     state,
+    dataMode,
     updateSettings,
     upsertMenuItem,
     deleteMenuItem,
@@ -35,6 +36,7 @@ export function CmsManager() {
     deleteEvent,
     upsertRoomCategory,
   } = useHotelStore();
+  const isSupabaseMode = dataMode === "supabase";
   const { lang, loc } = useLanguage();
   const { setMode } = useTheme();
   const isAr = lang === "ar";
@@ -692,12 +694,20 @@ export function CmsManager() {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                    {isAr
+                    {isSupabaseMode
+                      ? isAr
+                        ? "بوابات الأقسام المستقلة (Supabase Auth)"
+                        : "Isolated Department Portals (Supabase Auth)"
+                      : isAr
                       ? "بوابات الأقسام المستقلة ورموز الدخول"
                       : "Isolated Department Portals & Passcodes"}
                   </h3>
                   <p className="text-[11px] text-[var(--text-muted)]">
-                    {isAr
+                    {isSupabaseMode
+                      ? isAr
+                        ? "في وضع Supabase، تتم إدارة حسابات وصلاحيات الموظفين عبر Supabase Auth وجدول staff_memberships."
+                        : "In Supabase mode, staff credentials and roles are managed via Supabase Auth and public.staff_memberships."
+                      : isAr
                       ? "أرسل لكل قسم رابطه الخاص ورمزه السري فقط — لا يمكن لأي موظف التبديل إلى المدير أو رؤية أقسام أخرى."
                       : "Share each department its own isolated URL & PIN — staff cannot switch to Manager or see other departments."}
                   </p>
@@ -753,45 +763,47 @@ export function CmsManager() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <div className="relative flex-1">
-                        <KeyRound className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
-                        <input
-                          type="password"
-                          inputMode="numeric"
-                          dir="ltr"
-                          maxLength={8}
-                          value={draft}
-                          onChange={(e) =>
-                            setRolePinDrafts((prev) => ({
-                              ...prev,
-                              [roleKey]: e.target.value.replace(/\D/g, "").slice(0, 8),
-                            }))
-                          }
-                          placeholder={
-                            isAr ? "رمز جديد (4-8 أرقام)" : "New PIN (4-8 digits)"
-                          }
-                          className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] py-1.5 ps-8 pe-2.5 font-mono text-xs outline-none"
-                        />
+                    {!isSupabaseMode && (
+                      <div className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                          <KeyRound className="pointer-events-none absolute start-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            dir="ltr"
+                            maxLength={8}
+                            value={draft}
+                            onChange={(e) =>
+                              setRolePinDrafts((prev) => ({
+                                ...prev,
+                                [roleKey]: e.target.value.replace(/\D/g, "").slice(0, 8),
+                              }))
+                            }
+                            placeholder={
+                              isAr ? "رمز جديد (4-8 أرقام)" : "New PIN (4-8 digits)"
+                            }
+                            className="w-full rounded-[10px] border border-[var(--border-strong)] bg-[var(--bg-surface)] py-1.5 ps-8 pe-2.5 font-mono text-xs outline-none"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!canSave}
+                          onClick={() => handleSaveRolePin(roleKey)}
+                          className="btn-primary shrink-0 rounded-[10px] px-3 py-1.5 text-xs font-bold disabled:opacity-40"
+                        >
+                          {justSaved ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Check className="h-3.5 w-3.5" />
+                              <span>{isAr ? "تم" : "Saved"}</span>
+                            </span>
+                          ) : isAr ? (
+                            "تحديث الرمز"
+                          ) : (
+                            "Update PIN"
+                          )}
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        disabled={!canSave}
-                        onClick={() => handleSaveRolePin(roleKey)}
-                        className="btn-primary shrink-0 rounded-[10px] px-3 py-1.5 text-xs font-bold disabled:opacity-40"
-                      >
-                        {justSaved ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Check className="h-3.5 w-3.5" />
-                            <span>{isAr ? "تم" : "Saved"}</span>
-                          </span>
-                        ) : isAr ? (
-                          "تحديث الرمز"
-                        ) : (
-                          "Update PIN"
-                        )}
-                      </button>
-                    </div>
+                    )}
                   </div>
                 );
               })}

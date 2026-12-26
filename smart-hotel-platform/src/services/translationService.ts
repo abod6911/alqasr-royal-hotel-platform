@@ -123,7 +123,9 @@ export async function translateWithOptionalApi(
   fromLang: LanguageCode,
   targetLang: "ar" | "en"
 ): Promise<TranslationResult> {
-  const endpoint = import.meta.env.VITE_TRANSLATION_API_URL as string | undefined;
+  const endpoint = (
+    import.meta as { env?: Record<string, string | undefined> }
+  ).env?.VITE_TRANSLATION_API_URL;
   if (endpoint && text.trim()) {
     try {
       const response = await fetch(endpoint, {

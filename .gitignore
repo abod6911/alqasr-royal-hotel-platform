@@ -9,6 +9,7 @@
 
 # Production
 /build
+dist/
 
 # Misc
 .DS_Store
@@ -21,7 +22,8 @@ yarn-error.log*
 
 # Environment files
 .env
-.env*.local
+.env.*
+!.env.example
 
 # TypeScript
 *.tsbuildinfo

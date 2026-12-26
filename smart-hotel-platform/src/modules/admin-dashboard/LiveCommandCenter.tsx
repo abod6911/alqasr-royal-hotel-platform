@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  Bell,
   BellOff,
+  Camera,
   Check,
   CheckCircle2,
   ChefHat,
@@ -11,7 +11,9 @@ import {
   CookingPot,
   ExternalLink,
   Languages,
+  Loader2,
   PackageCheck,
+  Timer,
   Truck,
   Wrench,
   X,
@@ -24,8 +26,10 @@ import {
 } from "../../config/staffRoles";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { isRenderablePhotoDataUrl } from "../../services/supabaseStaffHelpers";
+import { createSignedMaintenancePhotoUrl } from "../../services/supabaseStaffService";
 import { translateSynchronously } from "../../services/translationService";
-import { playNotificationChime } from "../../utils/sound";
+import { computeRequestEta } from "../../utils/requestEta";
 import type {
   GuestRequest,
   RequestDepartment,
@@ -35,7 +39,6 @@ import type {
 interface LiveCommandCenterProps {
   role: StaffRole;
   staffLang: "ar" | "en";
-  soundEnabled: boolean;
   initialDeptFilter?: RequestDepartment | "all";
 }
 
@@ -64,7 +67,6 @@ function formatElapsed(iso: string): { text: string; minutes: number } {
 export function LiveCommandCenter({
   role,
   staffLang,
-  soundEnabled,
   initialDeptFilter = "all",
 }: LiveCommandCenterProps) {
   const { state, updateRequestStatus } = useHotelStore();
@@ -78,16 +80,15 @@ export function LiveCommandCenter({
   const [kitchenFilter, setKitchenFilter] = useState<KitchenFilter>("active");
   const [roomServiceFilter, setRoomServiceFilter] = useState<RoomServiceFilter>("active");
   const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
-  const [incomingBanner, setIncomingBanner] = useState<string | null>(null);
-  const [, setTick] = useState(0);
+  const [loadingPhotoId, setLoadingPhotoId] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Strictly scope all requests to the logged-in role
   const roleRequests = useMemo(
     () => state.requests.filter((r) => isRequestVisibleToRole(r, role)),
     [state.requests, role]
   );
-
-  const prevIdsRef = useRef<Set<string>>(new Set(roleRequests.map((r) => r.id)));
 
   useEffect(() => {
     if (isManager && initialDeptFilter) {
@@ -96,41 +97,27 @@ export function LiveCommandCenter({
   }, [isManager, initialDeptFilter]);
 
   useEffect(() => {
-    const id = window.setInterval(() => setTick((n) => n + 1), 1000);
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
-  // Only chime & notify for NEW requests visible to THIS role (including Kitchen -> Room Service handoffs)
-  useEffect(() => {
-    const currentIds = new Set(roleRequests.map((r) => r.id));
-    let newlyArrived: GuestRequest | undefined;
-    for (const req of roleRequests) {
-      if (!prevIdsRef.current.has(req.id)) {
-        newlyArrived = req;
-        break;
-      }
+  const handleInspectPhoto = async (req: GuestRequest) => {
+    setPhotoError(null);
+    if (isRenderablePhotoDataUrl(req.photoDataUrl)) {
+      setLightboxPhoto(req.photoDataUrl!);
+      return;
     }
-    if (newlyArrived) {
-      if (soundEnabled) playNotificationChime();
-      const deptMeta = DEPT_TABS.find((d) => d.key === newlyArrived!.department);
-      const deptText = deptMeta
-        ? isStaffAr
-          ? deptMeta.ar
-          : deptMeta.en
-        : newlyArrived.department;
-      setIncomingBanner(
-        role === "room_service" && newlyArrived.status === "ready_for_delivery"
-          ? isStaffAr
-            ? `طلب جاهز من المطبخ — غرفة #${newlyArrived.roomNumber}: ${loc(newlyArrived.title)}`
-            : `Order Ready at Kitchen — Room #${newlyArrived.roomNumber}: ${loc(newlyArrived.title)}`
-          : isStaffAr
-          ? `طلب جديد — غرفة #${newlyArrived.roomNumber} ← ${deptText}: ${loc(newlyArrived.title)}`
-          : `New Request — Room #${newlyArrived.roomNumber} → ${deptText}: ${loc(newlyArrived.title)}`
-      );
-      window.setTimeout(() => setIncomingBanner(null), 4500);
+    if (!req.photoPath) return;
+    setLoadingPhotoId(req.id);
+    try {
+      const signedUrl = await createSignedMaintenancePhotoUrl(req.photoPath);
+      setLightboxPhoto(signedUrl);
+    } catch {
+      setPhotoError(t("staff.photoLoadError"));
+    } finally {
+      setLoadingPhotoId(null);
     }
-    prevIdsRef.current = currentIds;
-  }, [roleRequests, soundEnabled, isStaffAr, loc, role]);
+  };
 
   const dndRoomNumbers = useMemo(() => {
     return new Set(
@@ -226,10 +213,16 @@ export function LiveCommandCenter({
 
   return (
     <div className="space-y-4">
-      {incomingBanner && (
-        <div className="surface-elevated flex items-center gap-2.5 rounded-[16px] border-emerald-500/35 bg-emerald-500/12 px-4 py-3 text-xs font-bold text-emerald-700 dark:text-emerald-300">
-          <Bell className="h-4 w-4 shrink-0" />
-          <span>{incomingBanner}</span>
+      {photoError && (
+        <div className="surface-elevated flex items-center justify-between gap-2.5 rounded-[16px] border-red-500/35 bg-red-500/10 px-4 py-3 text-xs font-semibold text-red-700 dark:text-red-300">
+          <span>{photoError}</span>
+          <button
+            type="button"
+            onClick={() => setPhotoError(null)}
+            className="rounded-full p-1 hover:bg-red-500/15"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
@@ -449,6 +442,7 @@ export function LiveCommandCenter({
         <div className="grid gap-3 md:grid-cols-2">
           {filteredRequests.map((req) => {
             const elapsed = formatElapsed(req.createdAt);
+            const eta = computeRequestEta(req, nowMs);
             const isPendingSla =
               req.status === "received" &&
               elapsed.minutes >= state.settings.slaMinutesThreshold;
@@ -514,19 +508,40 @@ export function LiveCommandCenter({
                       ) : null}
                     </div>
 
-                    <div
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[11px] font-bold ${
-                        isPendingSla
-                          ? "bg-red-500/15 text-red-600 dark:text-red-400"
-                          : "bg-[var(--bg-muted)] text-[var(--text-secondary)]"
-                      }`}
-                    >
-                      {isPendingSla ? (
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                      ) : (
-                        <Clock className="h-3.5 w-3.5" />
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {!eta.isTerminal && (
+                        <div
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums ${
+                            eta.isDelayed
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                          }`}
+                          title={t("eta.remaining")}
+                        >
+                          <Timer className="h-3 w-3 shrink-0" />
+                          <span>
+                            {eta.isDelayed
+                              ? isStaffAr
+                                ? "متأخر"
+                                : "DUE"
+                              : eta.formattedCountdown}
+                          </span>
+                        </div>
                       )}
-                      <span>{elapsed.text}</span>
+                      <div
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-mono text-[11px] font-bold tabular-nums ${
+                          isPendingSla
+                            ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                            : "bg-[var(--bg-muted)] text-[var(--text-secondary)]"
+                        }`}
+                      >
+                        {isPendingSla ? (
+                          <AlertTriangle className="h-3.5 w-3.5" />
+                        ) : (
+                          <Clock className="h-3.5 w-3.5" />
+                        )}
+                        <span>{elapsed.text}</span>
+                      </div>
                     </div>
                   </div>
 
@@ -599,19 +614,34 @@ export function LiveCommandCenter({
                     )}
                   </div>
 
-                  {req.photoDataUrl && (
+                  {(isRenderablePhotoDataUrl(req.photoDataUrl) || Boolean(req.photoPath)) && (
                     <div className="mt-2.5">
                       <button
                         type="button"
-                        onClick={() => setLightboxPhoto(req.photoDataUrl!)}
-                        className="group relative inline-flex items-center gap-2 rounded-[12px] border border-[var(--border-strong)] p-1.5 pe-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+                        disabled={loadingPhotoId === req.id}
+                        onClick={() => void handleInspectPhoto(req)}
+                        className="group relative inline-flex items-center gap-2 rounded-[12px] border border-[var(--border-strong)] p-1.5 pe-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--accent-soft)] disabled:opacity-60"
                       >
-                        <img
-                          src={req.photoDataUrl}
-                          alt="Maintenance attachment"
-                          className="h-10 w-10 rounded-[8px] object-cover"
-                        />
-                        <span>{isStaffAr ? "عرض صورة البلاغ" : "Inspect Photo"}</span>
+                        {isRenderablePhotoDataUrl(req.photoDataUrl) ? (
+                          <img
+                            src={req.photoDataUrl}
+                            alt="Maintenance attachment"
+                            className="h-10 w-10 rounded-[8px] object-cover"
+                          />
+                        ) : (
+                          <span className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent-soft)] text-[var(--accent-gold)]">
+                            {loadingPhotoId === req.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Camera className="h-4 w-4" />
+                            )}
+                          </span>
+                        )}
+                        <span>
+                          {loadingPhotoId === req.id
+                            ? t("staff.loadingPhoto")
+                            : t("staff.inspectPhoto")}
+                        </span>
                         <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                       </button>
                     </div>

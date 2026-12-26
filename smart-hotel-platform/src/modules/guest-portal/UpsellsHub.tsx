@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { ArrowUpRight, Clock, Crown, Gift } from "lucide-react";
+import { ArrowUpRight, Clock, Crown, Gift, Loader2 } from "lucide-react";
 import { useLanguage } from "../../contexts/LanguageContext";
 import type { UpsellOffer } from "../../types/hotel";
 
 interface UpsellsHubProps {
   upsells: UpsellOffer[];
   currency: string;
-  onRequestUpsell: (offer: UpsellOffer) => void;
+  onRequestUpsell: (offer: UpsellOffer) => void | Promise<void>;
 }
 
 type UpsellFilter = "all" | "stay" | "upgrades" | "services";
@@ -17,8 +17,19 @@ export function UpsellsHub({
   onRequestUpsell,
 }: UpsellsHubProps) {
   const { loc, t, lang } = useLanguage();
-  const isAr = lang === "ar";
   const [filter, setFilter] = useState<UpsellFilter>("all");
+  const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
+  const [requestingId, setRequestingId] = useState<string | null>(null);
+
+  const handleRequestClick = async (offer: UpsellOffer) => {
+    if (requestingId) return;
+    setRequestingId(offer.id);
+    try {
+      await onRequestUpsell(offer);
+    } finally {
+      setRequestingId(null);
+    }
+  };
 
   const activeOffers = useMemo(() => {
     return upsells.filter((u) => {
@@ -34,11 +45,11 @@ export function UpsellsHub({
     });
   }, [upsells, filter]);
 
-  const filters: Array<{ key: UpsellFilter; ar: string; en: string }> = [
-    { key: "all", ar: "الكل", en: "All" },
-    { key: "stay", ar: "المغادرة والإقامة", en: "Stay & Checkout" },
-    { key: "upgrades", ar: "الترقيات", en: "Upgrades" },
-    { key: "services", ar: "خدمات خاصة", en: "Services" },
+  const filters: Array<{ key: UpsellFilter; ar: string; en: string; fr: string; tr: string }> = [
+    { key: "all", ar: "الكل", en: "All", fr: "Tout", tr: "Tümü" },
+    { key: "stay", ar: "المغادرة والإقامة", en: "Stay & Checkout", fr: "Séjour & Départ", tr: "Konaklama & Çıkış" },
+    { key: "upgrades", ar: "الترقيات", en: "Upgrades", fr: "Surclassements", tr: "Yükseltmeler" },
+    { key: "services", ar: "خدمات خاصة", en: "Services", fr: "Services", tr: "Hizmetler" },
   ];
 
   return (
@@ -57,12 +68,28 @@ export function UpsellsHub({
                   : "surface-card text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               }`}
             >
-              {isAr ? f.ar : f.en}
+              {f[lang] || f.en}
             </button>
           );
         })}
       </div>
 
+      {activeOffers.length === 0 ? (
+        <div className="surface-card squircle-card flex flex-col items-center justify-center gap-2 p-8 text-center">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-gold)]">
+            <Crown className="h-5 w-5" />
+          </span>
+          <p className="text-xs font-medium text-[var(--text-muted)]">
+            {lang === "ar"
+              ? "لا توجد عروض متاحة في هذا القسم حالياً."
+              : lang === "fr"
+              ? "Aucune offre disponible pour le moment."
+              : lang === "tr"
+              ? "Şu anda bu kategoride teklif bulunmuyor."
+              : "No offers are currently available in this category."}
+          </p>
+        </div>
+      ) : (
       <div className="space-y-2.5">
         {activeOffers.map((offer) => {
           const Icon =
@@ -71,16 +98,20 @@ export function UpsellsHub({
               : offer.category === "room_upgrade"
               ? Crown
               : Gift;
+          const showImage = Boolean(offer.imageUrl) && !brokenImageIds[offer.id];
 
           return (
             <div
               key={offer.id}
               className="surface-card squircle-card flex items-center gap-3 p-3.5"
             >
-              {offer.imageUrl ? (
+              {showImage ? (
                 <img
                   src={offer.imageUrl}
                   alt={loc(offer.title)}
+                  onError={() =>
+                    setBrokenImageIds((prev) => ({ ...prev, [offer.id]: true }))
+                  }
                   className="h-16 w-16 shrink-0 rounded-[14px] bg-[var(--bg-muted)] object-cover"
                 />
               ) : (
@@ -119,11 +150,18 @@ export function UpsellsHub({
 
                   <button
                     type="button"
-                    onClick={() => onRequestUpsell(offer)}
-                    className="btn-primary inline-flex min-h-[34px] items-center gap-1 rounded-full px-3.5 py-1 text-xs font-semibold"
+                    disabled={requestingId !== null}
+                    onClick={() => void handleRequestClick(offer)}
+                    className="btn-primary inline-flex min-h-[34px] items-center gap-1 rounded-full px-3.5 py-1 text-xs font-semibold disabled:opacity-60"
                   >
-                    <span>{t("upsells.requestBtn")}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    {requestingId === offer.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <>
+                        <span>{t("upsells.requestBtn")}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
@@ -131,6 +169,7 @@ export function UpsellsHub({
           );
         })}
       </div>
+      )}
     </section>
   );
 }

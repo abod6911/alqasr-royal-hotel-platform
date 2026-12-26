@@ -1,4 +1,4 @@
-name: Deploy to Cloudflare Workers
+name: Deploy Smart Hotel Platform to Cloudflare Workers
 
 on:
   push:
@@ -7,11 +7,16 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-and-deploy:
+  verify-and-deploy:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       deployments: write
+    env:
+      HAS_CLOUDFLARE_CREDS: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+    defaults:
+      run:
+        working-directory: smart-hotel-platform
 
     steps:
       - name: Checkout repository
@@ -20,25 +25,31 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: "npm"
+          cache-dependency-path: smart-hotel-platform/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Generate Prisma Client
-        run: npx prisma generate
+      - name: Typecheck
+        run: npm run typecheck
 
-      - name: Build OpenNext Cloudflare Worker bundle
+      - name: Run automated tests
+        run: npm test
+
+      - name: Build production bundle
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://placeholder:placeholder@localhost:5432/placeholder' }}
-          DIRECT_URL: ${{ secrets.DIRECT_URL || 'postgresql://placeholder:placeholder@localhost:5432/placeholder' }}
-        run: npm run cf:build
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_DEFAULT_HOTEL_SLUG: ${{ vars.VITE_DEFAULT_HOTEL_SLUG || 'vela-royal-suites' }}
+        run: npm run build
 
-      - name: Deploy Worker with Wrangler
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+      - name: Deploy Smart Hotel Platform with Wrangler
+        if: ${{ env.HAS_CLOUDFLARE_CREDS == 'true' }}
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: smart-hotel-platform
           command: deploy

@@ -7,8 +7,20 @@ interface TimeAwareHeroProps {
   settings: HotelSettings;
   roomNumber: string;
   suiteName?: string;
+  showUpsells?: boolean;
   onGoDining: (category?: "breakfast" | "mains") => void;
   onGoUpsells: () => void;
+}
+
+function parseBreakfastClosingTime(hoursLabel: string): { hour: number; minute: number } {
+  const matches = hoursLabel.match(/\b(\d{1,2}):(\d{2})\b/g);
+  if (matches && matches.length >= 2) {
+    const [hh, mm] = matches[matches.length - 1].split(":").map(Number);
+    if (Number.isFinite(hh) && Number.isFinite(mm) && hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      return { hour: hh, minute: mm };
+    }
+  }
+  return { hour: 10, minute: 30 };
 }
 
 function getEffectiveMode(
@@ -41,19 +53,22 @@ export function TimeAwareHero({
   settings,
   roomNumber,
   suiteName,
+  showUpsells = true,
   onGoDining,
   onGoUpsells,
 }: TimeAwareHeroProps) {
   const { t, loc } = useLanguage();
   const [, setTick] = useState(0);
 
-  useEffect(() => {
-    const id = window.setInterval(() => setTick((n) => n + 1), 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
   const mode = getEffectiveMode(settings);
-  const breakfastCountdown = formatCountdown(10, 30);
+  const closingTime = parseBreakfastClosingTime(settings.breakfastHours);
+  const breakfastCountdown = formatCountdown(closingTime.hour, closingTime.minute);
+
+  useEffect(() => {
+    const intervalMs = mode === "morning" ? 1000 : 60_000;
+    const id = window.setInterval(() => setTick((n) => n + 1), intervalMs);
+    return () => window.clearInterval(id);
+  }, [mode]);
 
   const badgeIcon =
     mode === "morning" ? (
@@ -125,7 +140,7 @@ export function TimeAwareHero({
             )}
           </div>
 
-          {mode === "morning" && (
+          {mode === "morning" && settings.breakfastMode !== "none" && (
             <button
               type="button"
               onClick={() => onGoDining("breakfast")}
@@ -136,7 +151,7 @@ export function TimeAwareHero({
             </button>
           )}
 
-          {mode === "checkout" && (
+          {mode === "checkout" && showUpsells && (
             <button
               type="button"
               onClick={onGoUpsells}
