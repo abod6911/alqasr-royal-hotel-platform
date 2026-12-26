@@ -120,9 +120,11 @@ export function GuestPortalPage() {
   const [diningInitialCategory, setDiningInitialCategory] = useState<
     MenuCategoryKey | "buffet" | "all" | undefined
   >(undefined);
-  const [toast, setToast] = useState<{ msg: string; kind: "success" | "error" } | null>(
-    null
-  );
+  const [toast, setToast] = useState<{
+    msg: string;
+    kind: "success" | "error";
+    showTrackCta?: boolean;
+  } | null>(null);
   const [supportOpen, setSupportOpen] = useState(false);
   const [pinVerified, setPinVerified] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -527,15 +529,22 @@ export function GuestPortalPage() {
     (isEnabled("enableRoomPinSecurity") || state.settings.requirePinForPaidOrders) &&
     !pinVerified;
 
-  const showToast = (msg: string, kind: "success" | "error" = "success") => {
-    setToast({ msg, kind });
+  const showToast = (
+    msg: string,
+    kind: "success" | "error" = "success",
+    showTrackCta = false
+  ) => {
+    setToast({ msg, kind, showTrackCta });
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    toastTimerRef.current = window.setTimeout(() => {
-      toastTimerRef.current = null;
-      setToast(null);
-    }, 3200);
+    toastTimerRef.current = window.setTimeout(
+      () => {
+        toastTimerRef.current = null;
+        setToast(null);
+      },
+      showTrackCta ? 5500 : 3200
+    );
   };
 
   const handleOutcomeError = (outcome: SubmitRequestOutcome) => {
@@ -1092,18 +1101,32 @@ export function GuestPortalPage() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -12, scale: 0.96 }}
               transition={{ type: "spring", stiffness: 420, damping: 28 }}
-              className={`surface-elevated flex items-center gap-2 rounded-[16px] px-4 py-3 text-xs font-semibold ${
+              className={`surface-elevated flex flex-wrap items-center justify-between gap-2 rounded-[16px] px-4 py-3 text-xs font-semibold ${
                 toast.kind === "error"
                   ? "border-red-500/40 bg-red-500/12 text-red-700 dark:text-red-300"
                   : "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
               }`}
             >
-              {toast.kind === "error" ? (
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-              ) : (
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <div className="flex min-w-0 items-center gap-2">
+                {toast.kind === "error" ? (
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                )}
+                <span>{toast.msg}</span>
+              </div>
+              {toast.showTrackCta && activeSection !== "orders" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToast(null);
+                    goSection("orders");
+                  }}
+                  className="btn-primary shrink-0 rounded-full px-3 py-1 text-[11px] font-bold"
+                >
+                  {t("eta.trackLiveBtn")}
+                </button>
               )}
-              <span>{toast.msg}</span>
             </motion.div>
           )}
         </AnimatePresence>
@@ -1227,7 +1250,7 @@ export function GuestPortalPage() {
               <QuickRequestsAndMaintenance
                 room={room}
                 mode="services"
-                onFeedback={(msg, kind) => showToast(msg, kind)}
+                onFeedback={(msg, kind, cta) => showToast(msg, kind, cta)}
                 onSubmitRequestAsync={
                   isSupabaseMode
                     ? (payload: AsyncGuestRequestPayload) =>
@@ -1250,7 +1273,7 @@ export function GuestPortalPage() {
               <QuickRequestsAndMaintenance
                 room={room}
                 mode="maintenance"
-                onFeedback={(msg, kind) => showToast(msg, kind)}
+                onFeedback={(msg, kind, cta) => showToast(msg, kind, cta)}
                 onSubmitRequestAsync={
                   isSupabaseMode
                     ? (payload: AsyncGuestRequestPayload) =>
@@ -1345,7 +1368,7 @@ export function GuestPortalPage() {
                         })
                     : undefined
                 }
-                onFeedback={(msg, kind) => showToast(msg, kind)}
+                onFeedback={(msg, kind) => showToast(msg, kind, kind !== "error")}
                 onOpenBuffet={() => {
                   setDiningInitialCategory("buffet");
                   goSection("dining");
@@ -1362,7 +1385,7 @@ export function GuestPortalPage() {
         open={supportOpen}
         onOpenChange={setSupportOpen}
         hideFloatingButton={activeSection === "home"}
-        onFeedback={(msg, kind) => showToast(msg, kind)}
+        onFeedback={(msg, kind) => showToast(msg, kind, kind !== "error")}
         onSubmitMessageAsync={
           isSupabaseMode
             ? ({ title, originalText }) =>

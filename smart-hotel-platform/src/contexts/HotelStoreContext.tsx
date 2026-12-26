@@ -37,6 +37,7 @@ import {
   sanitizeSafeUrl,
 } from "../services/securityService";
 import { translateSynchronously } from "../services/translationService";
+import { getDefaultEstimatedMinutes } from "../utils/requestEta";
 import type {
   ActiveStaySessionSummary,
   AuditLogEntry,
@@ -391,6 +392,7 @@ export function HotelStoreProvider({ children }: { children: React.ReactNode }) 
     }
 
     const unsubscribe = dataService.subscribe((incoming) => {
+      stateRef.current = incoming;
       setState(incoming);
     });
     return unsubscribe;
@@ -398,13 +400,11 @@ export function HotelStoreProvider({ children }: { children: React.ReactNode }) 
 
   const commit = useCallback(
     (updater: (prev: HotelPlatformState) => HotelPlatformState) => {
-      setState((prev) => {
-        const next = updater(prev);
-        if (dataMode === "supabase") {
-          return next;
-        }
-        return dataService.saveState(next, true);
-      });
+      const nextRaw = updater(stateRef.current);
+      const next =
+        dataMode === "supabase" ? nextRaw : dataService.saveState(nextRaw, true);
+      stateRef.current = next;
+      setState(next);
     },
     [dataMode]
   );
@@ -476,18 +476,20 @@ export function HotelStoreProvider({ children }: { children: React.ReactNode }) 
             provider: "passthrough" as const,
           };
 
+      const nowIso = new Date().toISOString();
+      const createdTitle = {
+        ar: sanitizePlainText(input.title.ar, 120),
+        en: sanitizePlainText(input.title.en, 120),
+        fr: input.title.fr ? sanitizePlainText(input.title.fr, 120) : undefined,
+        tr: input.title.tr ? sanitizePlainText(input.title.tr, 120) : undefined,
+      };
       const created: GuestRequest = {
         id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         roomNumber: sanitizePlainText(input.roomNumber, 12),
         kind: input.kind,
         department: input.department,
         status: "received",
-        title: {
-          ar: sanitizePlainText(input.title.ar, 120),
-          en: sanitizePlainText(input.title.en, 120),
-          fr: input.title.fr ? sanitizePlainText(input.title.fr, 120) : undefined,
-          tr: input.title.tr ? sanitizePlainText(input.title.tr, 120) : undefined,
-        },
+        title: createdTitle,
         originalLang: input.originalLang,
         originalText: cleanedText,
         translatedLang: translation.targetLang,
@@ -501,7 +503,13 @@ export function HotelStoreProvider({ children }: { children: React.ReactNode }) 
         upsellOfferId: input.upsellOfferId,
         upsellCategory: input.upsellCategory,
         amount: computedAmount,
-        createdAt: new Date().toISOString(),
+        estimatedMinutes: getDefaultEstimatedMinutes({
+          kind: input.kind,
+          department: input.department,
+          title: createdTitle,
+        }),
+        createdAt: nowIso,
+        updatedAt: nowIso,
       };
 
       commit((prev) => ({
@@ -532,6 +540,7 @@ export function HotelStoreProvider({ children }: { children: React.ReactNode }) 
           return {
             ...req,
             status,
+            updatedAt: now,
             ...(translatedText !== undefined ? { translatedText } : {}),
             acceptedAt: req.acceptedAt ?? (status !== "received" ? now : undefined),
             completedAt:

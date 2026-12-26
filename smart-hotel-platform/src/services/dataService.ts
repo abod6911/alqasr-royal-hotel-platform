@@ -1,22 +1,135 @@
-import { createInitialSeedState } from "../data/seedData";
+import { createInitialSeedState } from "../data/seedData.ts";
 import type { HotelPlatformState } from "../types/hotel";
 
-const STORAGE_KEY = "smart_hotel_platform_state_v1";
-const SYNC_CHANNEL = "smart_hotel_platform_sync_v1";
+export const STORAGE_KEY = "smart_hotel_platform_state_v1";
+export const SYNC_CHANNEL = "smart_hotel_platform_sync_v1";
+
+interface SyncEnvelope {
+  type: "STATE_UPDATED";
+  senderId?: string;
+  payload: HotelPlatformState;
+}
+
+function createTabSenderId(): string {
+  if (
+    typeof globalThis.crypto !== "undefined" &&
+    typeof globalThis.crypto.randomUUID === "function"
+  ) {
+    return globalThis.crypto.randomUUID();
+  }
+  return `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/**
+ * Pure validator for incoming cross-tab BroadcastChannel / storage payloads.
+ * - Prevents echo loops by rejecting messages originated from the current tab.
+ * - Prevents stale state overwrites by comparing `lastUpdatedAt` timestamps.
+ */
+export function parseCrossTabSyncPayload(
+  raw: unknown,
+  currentSenderId: string,
+  lastSeenUpdatedAt?: string
+): HotelPlatformState | null {
+  let candidate: unknown = raw;
+
+  if (typeof raw === "string") {
+    try {
+      candidate = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+
+  if (!candidate || typeof candidate !== "object") {
+    return null;
+  }
+
+  let stateCandidate: unknown = candidate;
+  const envelope = candidate as Partial<SyncEnvelope>;
+  if (envelope.type === "STATE_UPDATED" && envelope.payload) {
+    if (envelope.senderId && envelope.senderId === currentSenderId) {
+      return null;
+    }
+    stateCandidate = envelope.payload;
+  }
+
+  if (
+    !stateCandidate ||
+    typeof stateCandidate !== "object" ||
+    !Array.isArray((stateCandidate as Partial<HotelPlatformState>).requests) ||
+    !Array.isArray((stateCandidate as Partial<HotelPlatformState>).rooms)
+  ) {
+    return null;
+  }
+
+  const parsed = stateCandidate as HotelPlatformState;
+
+  if (lastSeenUpdatedAt && parsed.lastUpdatedAt) {
+    const seenMs = Date.parse(lastSeenUpdatedAt);
+    const incomingMs = Date.parse(parsed.lastUpdatedAt);
+    if (Number.isFinite(seenMs) && Number.isFinite(incomingMs) && incomingMs < seenMs) {
+      return null;
+    }
+  }
+
+  return parsed;
+}
 
 /**
  * HotelDataService
- * Clean abstraction layer backed by localStorage + BroadcastChannel for instant
- * real-time multi-tab sync. Designed so every method maps 1:1 to Supabase
- * PostgreSQL queries + Realtime subscriptions.
+ * Backed by localStorage + BroadcastChannel + storage/focus/visibility listeners
+ * for reliable instant cross-tab sync within the same browser origin.
  */
 class HotelDataService {
   private channel: BroadcastChannel | null = null;
+  private senderId: string = createTabSenderId();
+  private lastKnownUpdatedAt: string | undefined = undefined;
 
   constructor() {
     if (typeof window !== "undefined" && "BroadcastChannel" in window) {
-      this.channel = new BroadcastChannel(SYNC_CHANNEL);
+      try {
+        this.channel = new BroadcastChannel(SYNC_CHANNEL);
+      } catch {
+        this.channel = null;
+      }
     }
+  }
+
+  getSenderId(): string {
+    return this.senderId;
+  }
+
+  private normalizeLoaded(parsed: Partial<HotelPlatformState>): HotelPlatformState {
+    const fallback = createInitialSeedState();
+    return {
+      ...fallback,
+      ...parsed,
+      categories: Array.isArray(parsed.categories)
+        ? parsed.categories
+        : fallback.categories,
+      rooms: Array.isArray(parsed.rooms) ? parsed.rooms : fallback.rooms,
+      menu: Array.isArray(parsed.menu) ? parsed.menu : fallback.menu,
+      upsells: Array.isArray(parsed.upsells) ? parsed.upsells : fallback.upsells,
+      requests: Array.isArray(parsed.requests) ? parsed.requests : fallback.requests,
+      events: Array.isArray(parsed.events) ? parsed.events : fallback.events,
+      faqs: Array.isArray(parsed.faqs) ? parsed.faqs : fallback.faqs,
+      cityGuide: Array.isArray(parsed.cityGuide)
+        ? parsed.cityGuide
+        : fallback.cityGuide,
+      bookings: Array.isArray(parsed.bookings) ? parsed.bookings : fallback.bookings,
+      featureFlags: {
+        ...fallback.featureFlags,
+        ...(parsed.featureFlags ?? {}),
+      },
+      settings: {
+        ...fallback.settings,
+        ...(parsed.settings ?? {}),
+        rolePasscodeHashes: {
+          ...fallback.settings.rolePasscodeHashes,
+          ...(parsed.settings?.rolePasscodeHashes ?? {}),
+        },
+      },
+    };
   }
 
   loadState(): HotelPlatformState {
@@ -31,36 +144,9 @@ class HotelDataService {
         return seed;
       }
       const parsed = JSON.parse(raw) as Partial<HotelPlatformState>;
-      const fallback = createInitialSeedState();
-      return {
-        ...fallback,
-        ...parsed,
-        categories: Array.isArray(parsed.categories)
-          ? parsed.categories
-          : fallback.categories,
-        rooms: Array.isArray(parsed.rooms) ? parsed.rooms : fallback.rooms,
-        menu: Array.isArray(parsed.menu) ? parsed.menu : fallback.menu,
-        upsells: Array.isArray(parsed.upsells) ? parsed.upsells : fallback.upsells,
-        requests: Array.isArray(parsed.requests) ? parsed.requests : fallback.requests,
-        events: Array.isArray(parsed.events) ? parsed.events : fallback.events,
-        faqs: Array.isArray(parsed.faqs) ? parsed.faqs : fallback.faqs,
-        cityGuide: Array.isArray(parsed.cityGuide)
-          ? parsed.cityGuide
-          : fallback.cityGuide,
-        bookings: Array.isArray(parsed.bookings) ? parsed.bookings : fallback.bookings,
-        featureFlags: {
-          ...fallback.featureFlags,
-          ...(parsed.featureFlags ?? {}),
-        },
-        settings: {
-          ...fallback.settings,
-          ...(parsed.settings ?? {}),
-          rolePasscodeHashes: {
-            ...fallback.settings.rolePasscodeHashes,
-            ...(parsed.settings?.rolePasscodeHashes ?? {}),
-          },
-        },
-      };
+      const normalized = this.normalizeLoaded(parsed);
+      this.lastKnownUpdatedAt = normalized.lastUpdatedAt;
+      return normalized;
     } catch {
       const seed = createInitialSeedState();
       this.saveState(seed, false);
@@ -69,10 +155,13 @@ class HotelDataService {
   }
 
   saveState(state: HotelPlatformState, broadcast = true): HotelPlatformState {
+    const prevMs = this.lastKnownUpdatedAt ? Date.parse(this.lastKnownUpdatedAt) : 0;
+    const nowMs = Math.max(Date.now(), Number.isFinite(prevMs) ? prevMs + 1 : 0);
     let next: HotelPlatformState = {
       ...state,
-      lastUpdatedAt: new Date().toISOString(),
+      lastUpdatedAt: new Date(nowMs).toISOString(),
     };
+
     if (typeof window !== "undefined") {
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -103,12 +192,24 @@ class HotelDataService {
             window.localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
             next = trimmed;
           } catch {
-            // Storage completely unavailable (e.g., private browsing quota=0)
+            // Storage completely unavailable
           }
         }
       }
+
+      this.lastKnownUpdatedAt = next.lastUpdatedAt;
+
       if (broadcast && this.channel) {
-        this.channel.postMessage({ type: "STATE_UPDATED", payload: next });
+        try {
+          const envelope: SyncEnvelope = {
+            type: "STATE_UPDATED",
+            senderId: this.senderId,
+            payload: next,
+          };
+          this.channel.postMessage(envelope);
+        } catch {
+          // Ignore BroadcastChannel errors; localStorage 'storage' event still fires
+        }
       }
     }
     return next;
@@ -124,28 +225,72 @@ class HotelDataService {
       return () => undefined;
     }
 
-    const handleChannel = (event: MessageEvent) => {
-      if (event.data?.type === "STATE_UPDATED" && event.data?.payload) {
-        onUpdate(event.data.payload as HotelPlatformState);
+    const emitIfNewer = (incoming: HotelPlatformState | null) => {
+      if (!incoming) return;
+      if (
+        this.lastKnownUpdatedAt &&
+        incoming.lastUpdatedAt === this.lastKnownUpdatedAt
+      ) {
+        return;
       }
+      this.lastKnownUpdatedAt = incoming.lastUpdatedAt;
+      onUpdate(this.normalizeLoaded(incoming));
+    };
+
+    const handleChannel = (event: MessageEvent) => {
+      const parsed = parseCrossTabSyncPayload(
+        event.data,
+        this.senderId,
+        this.lastKnownUpdatedAt
+      );
+      emitIfNewer(parsed);
     };
 
     const handleStorage = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY && event.newValue) {
-        try {
-          onUpdate(JSON.parse(event.newValue) as HotelPlatformState);
-        } catch {
-          // Ignore malformed external writes
-        }
+      if (event.key !== STORAGE_KEY || !event.newValue) return;
+      const parsed = parseCrossTabSyncPayload(
+        event.newValue,
+        this.senderId,
+        this.lastKnownUpdatedAt
+      );
+      emitIfNewer(parsed);
+    };
+
+    const reloadFromStorage = () => {
+      try {
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = parseCrossTabSyncPayload(
+          raw,
+          this.senderId,
+          this.lastKnownUpdatedAt
+        );
+        emitIfNewer(parsed);
+      } catch {
+        // Ignore storage read failures
       }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        reloadFromStorage();
+      }
+    };
+
+    const handleFocus = () => {
+      reloadFromStorage();
     };
 
     this.channel?.addEventListener("message", handleChannel);
     window.addEventListener("storage", handleStorage);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleFocus);
 
     return () => {
       this.channel?.removeEventListener("message", handleChannel);
       window.removeEventListener("storage", handleStorage);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleFocus);
     };
   }
 }

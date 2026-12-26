@@ -12,7 +12,9 @@ import {
   Loader2,
   MoonStar,
   Shirt,
+  Snowflake,
   Tv,
+  Utensils,
   Wind,
   Wrench,
 } from "lucide-react";
@@ -33,7 +35,7 @@ export interface AsyncGuestRequestPayload {
 interface QuickRequestsAndMaintenanceProps {
   room: Room;
   mode?: "all" | "services" | "maintenance";
-  onFeedback: (msg: string, kind?: "success" | "error") => void;
+  onFeedback: (msg: string, kind?: "success" | "error", showTrackCta?: boolean) => void;
   onSubmitRequestAsync?: (
     payload: AsyncGuestRequestPayload
   ) => Promise<{ ok: boolean; errorMessage?: string }>;
@@ -81,6 +83,18 @@ const QUICK_AMENITIES: Array<{
     icon: ConciergeBell,
     department: "room_service",
     title: { ar: "سحب صينية الطعام", en: "Clear Dining Tray", fr: "Débarrasser le plateau", tr: "Tepsi Topla" },
+  },
+  {
+    id: "ice",
+    icon: Snowflake,
+    department: "room_service",
+    title: { ar: "مكعبات ثلج", en: "Ice Bucket", fr: "Seau à glace", tr: "Buz Kovası" },
+  },
+  {
+    id: "cutlery",
+    icon: Utensils,
+    department: "room_service",
+    title: { ar: "أدوات مائدة وكؤوس", en: "Cutlery & Glasses", fr: "Couverts et verres", tr: "Çatal Bıçak & Bardak" },
   },
   {
     id: "prayer",
@@ -252,7 +266,7 @@ export function QuickRequestsAndMaintenance({
         }
         setJustRequestedId(item.id);
         window.setTimeout(() => setJustRequestedId(null), 1600);
-        onFeedback(`${t("requests.sentTo")} ${t(`dept.${item.department}`)}`, "success");
+        onFeedback(`${t("requests.sentTo")} ${t(`dept.${item.department}`)}`, "success", true);
       } finally {
         setSubmittingQuickId(null);
       }
@@ -286,7 +300,7 @@ export function QuickRequestsAndMaintenance({
     }
     setJustRequestedId(item.id);
     window.setTimeout(() => setJustRequestedId(null), 1600);
-    onFeedback(`${t("requests.sentTo")} ${t(`dept.${item.department}`)}`, "success");
+    onFeedback(`${t("requests.sentTo")} ${t(`dept.${item.department}`)}`, "success", true);
   };
 
   const handleDndToggle = async () => {
@@ -402,7 +416,7 @@ export function QuickRequestsAndMaintenance({
 
         setMaintNote("");
         clearRemotePhoto();
-        onFeedback(`${t("requests.sentTo")} ${t("dept.maintenance")}`, "success");
+        onFeedback(`${t("requests.sentTo")} ${t("dept.maintenance")}`, "success", true);
       } finally {
         setSubmittingMaint(false);
       }
@@ -440,7 +454,7 @@ export function QuickRequestsAndMaintenance({
 
     setMaintNote("");
     setPhotoDataUrl(undefined);
-    onFeedback(`${t("requests.sentTo")} ${t("dept.maintenance")}`, "success");
+    onFeedback(`${t("requests.sentTo")} ${t("dept.maintenance")}`, "success", true);
   };
 
   const activePreviewUrl = isRemoteUpload ? photoBlobInfo?.previewUrl : photoDataUrl;

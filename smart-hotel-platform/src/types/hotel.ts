@@ -149,7 +149,9 @@ export interface GuestRequest {
   upsellOfferId?: string;
   upsellCategory?: UpsellCategory;
   amount?: number;
+  estimatedMinutes?: number;
   createdAt: string;
+  updatedAt?: string;
   acceptedAt?: string;
   completedAt?: string;
 }

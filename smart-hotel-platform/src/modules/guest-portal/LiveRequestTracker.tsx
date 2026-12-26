@@ -8,10 +8,12 @@ import {
   Clock,
   CookingPot,
   PackageCheck,
+  Timer,
   Truck,
   X,
 } from "lucide-react";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { computeRequestEta, formatClockEta } from "../../utils/requestEta";
 import type { GuestRequest, LanguageCode, RequestStatus } from "../../types/hotel";
 
 interface LiveRequestTrackerProps {
@@ -156,12 +158,14 @@ function getStatusPillMeta(status: RequestStatus, isCelebrating: boolean) {
 
 interface ActiveOrderCardProps {
   req: GuestRequest;
+  nowMs: number;
   isCelebrating: boolean;
   prefersReducedMotion: boolean;
 }
 
 function ActiveOrderCard({
   req,
+  nowMs,
   isCelebrating,
   prefersReducedMotion,
 }: ActiveOrderCardProps) {
@@ -170,6 +174,15 @@ function ActiveOrderCard({
   const progressPercent = (effectiveIdx / (STANDARD_STEPS.length - 1)) * 100;
   const pillMeta = getStatusPillMeta(req.status, isCelebrating);
   const PillIcon = pillMeta.Icon;
+  const eta = computeRequestEta(req, nowMs);
+  const stageHintKey =
+    req.status === "on_the_way"
+      ? "eta.onTheWaySoon"
+      : req.status === "ready_for_delivery"
+      ? "eta.readyForPickup"
+      : req.status === "in_progress"
+      ? "eta.preparing"
+      : "eta.waitingAccept";
 
   return (
     <motion.article
@@ -223,6 +236,58 @@ function ActiveOrderCard({
           </motion.span>
         </AnimatePresence>
       </div>
+
+      {/* Live Ticking ETA Countdown Strip */}
+      {!isCelebrating && !eta.isTerminal && (
+        <div
+          className={`mt-3.5 space-y-2 rounded-[14px] border px-3 py-2.5 ${
+            eta.isDelayed
+              ? "border-amber-500/30 bg-amber-500/[0.06]"
+              : "border-emerald-500/20 bg-emerald-500/[0.04]"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
+              <Timer
+                className={`h-3.5 w-3.5 shrink-0 ${
+                  eta.isDelayed
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              />
+              <span className="truncate">
+                {eta.isDelayed ? t("eta.arrivingShortly") : t(stageHintKey)}
+              </span>
+            </div>
+
+            {!eta.isDelayed && (
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11.5px] font-bold text-emerald-700 tabular-nums dark:text-emerald-300" dir="ltr">
+                  {eta.formattedCountdown}
+                </span>
+                <span className="text-[10.5px] font-medium text-[var(--text-muted)] tabular-nums">
+                  {t("eta.expectedAt")} {formatClockEta(eta.targetTimestampMs, lang)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="h-1 w-full overflow-hidden rounded-full bg-black/5 dark:bg-white/10">
+            <motion.div
+              className={`h-full rounded-full ${
+                eta.isDelayed ? "bg-amber-500" : "bg-emerald-500"
+              }`}
+              initial={false}
+              animate={{ width: `${eta.isDelayed ? 100 : eta.progressPercent}%` }}
+              transition={
+                prefersReducedMotion
+                  ? { duration: 0.01 }
+                  : { duration: 0.6, ease: "easeOut" }
+              }
+            />
+          </div>
+        </div>
+      )}
 
       {/* Continuous Animated Stepper Rail */}
       <div className="relative mt-4 pt-0.5">
@@ -505,6 +570,7 @@ export function LiveRequestTracker({ requests, limit }: LiveRequestTrackerProps)
   const prefersReducedMotion = useReducedMotion() ?? false;
   const [completedOpen, setCompletedOpen] = useState(true);
   const [celebratingIds, setCelebratingIds] = useState<Set<string>>(() => new Set());
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const prevStatusRef = useRef<Map<string, RequestStatus>>(new Map());
   const timersRef = useRef<Map<string, number>>(new Map());
@@ -589,6 +655,16 @@ export function LiveRequestTracker({ requests, limit }: LiveRequestTrackerProps)
 
   const hasActive = activeRequests.length > 0;
   const hasFinished = finishedRequests.length > 0;
+
+  // Tick ETA countdown every 1s ONLY while at least one request is active
+  useEffect(() => {
+    if (!hasActive) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [hasActive]);
 
   return (
     <section className="surface-card squircle-card overflow-hidden p-4">
@@ -676,6 +752,7 @@ export function LiveRequestTracker({ requests, limit }: LiveRequestTrackerProps)
                   <ActiveOrderCard
                     key={req.id}
                     req={req}
+                    nowMs={nowMs}
                     isCelebrating={celebratingIds.has(req.id)}
                     prefersReducedMotion={prefersReducedMotion}
                   />

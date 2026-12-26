@@ -468,6 +468,7 @@ export function mapGuestRequestRow(row: GuestRequestRow): GuestRequest {
         ? asNumber(row.amount, 0)
         : undefined,
     createdAt: row.created_at,
+    updatedAt: row.updated_at ?? undefined,
     acceptedAt: row.accepted_at ?? undefined,
     completedAt: row.completed_at ?? undefined,
   };

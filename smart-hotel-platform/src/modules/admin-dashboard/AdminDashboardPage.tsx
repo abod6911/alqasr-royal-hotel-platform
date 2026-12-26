@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
@@ -8,6 +8,7 @@ import {
   ChefHat,
   ConciergeBell,
   Globe,
+  Info,
   KeyRound,
   Languages,
   LayoutDashboard,
@@ -28,6 +29,11 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import {
+  isAudioUnlocked,
+  playNotificationChime,
+  unlockNotificationAudio,
+} from "../../utils/sound";
 import { StaffAuthGate } from "../../components/StaffAuthGate";
 import { ThemeToggleButton } from "../../components/ThemeToggleButton";
 import {
@@ -143,7 +149,17 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
   const [managerDeptFocus, setManagerDeptFocus] = useState<RequestDepartment | "all">("all");
   const [staffLang, setStaffLang] = useState<"ar" | "en">(isAr ? "ar" : "en");
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [audioReady, setAudioReady] = useState(() => isAudioUnlocked());
+  const [incomingAlert, setIncomingAlert] = useState<{
+    id: string;
+    message: string;
+    roomNumber: string;
+  } | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const prevReqIdsRef = useRef<Set<string>>(new Set());
+  const alertSeededRef = useRef<boolean>(false);
+  const alertTimerRef = useRef<number | null>(null);
 
   const resolveSupabaseUser = useCallback(
     async (userId: string | null, email?: string) => {
@@ -283,6 +299,72 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
       ).length,
     [visibleRequests]
   );
+
+  // Portal-wide incoming-order alert + audio chime across ALL tabs (not only LiveCommandCenter)
+  useEffect(() => {
+    const currentIds = new Set(visibleRequests.map((r) => r.id));
+    if (!authed || !opsHydrated) {
+      alertSeededRef.current = false;
+      prevReqIdsRef.current = currentIds;
+      return;
+    }
+    if (!alertSeededRef.current) {
+      alertSeededRef.current = true;
+      prevReqIdsRef.current = currentIds;
+      return;
+    }
+
+    const newlyArrived = visibleRequests.find((r) => !prevReqIdsRef.current.has(r.id));
+    if (newlyArrived) {
+      if (soundEnabled) {
+        const played = playNotificationChime();
+        if (played && !audioReady) setAudioReady(true);
+      }
+      const isReadyHandoff =
+        activeRole === "room_service" && newlyArrived.status === "ready_for_delivery";
+      const header = isReadyHandoff
+        ? t("staff.readyDeliveryAlert").replace("{room}", newlyArrived.roomNumber)
+        : t("staff.newOrderAlert").replace("{room}", newlyArrived.roomNumber);
+
+      setIncomingAlert({
+        id: newlyArrived.id,
+        roomNumber: newlyArrived.roomNumber,
+        message: `${header}: ${loc(newlyArrived.title)}`,
+      });
+      if (alertTimerRef.current !== null) {
+        window.clearTimeout(alertTimerRef.current);
+      }
+      alertTimerRef.current = window.setTimeout(() => {
+        alertTimerRef.current = null;
+        setIncomingAlert(null);
+      }, 6500);
+    }
+
+    prevReqIdsRef.current = currentIds;
+  }, [visibleRequests, authed, opsHydrated, soundEnabled, audioReady, activeRole, loc, t]);
+
+  useEffect(() => {
+    return () => {
+      if (alertTimerRef.current !== null) {
+        window.clearTimeout(alertTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSoundButtonClick = async () => {
+    if (!soundEnabled) {
+      setSoundEnabled(true);
+      const ok = await unlockNotificationAudio(true);
+      setAudioReady(ok);
+      return;
+    }
+    if (!audioReady) {
+      const ok = await unlockNotificationAudio(true);
+      setAudioReady(ok);
+      return;
+    }
+    setSoundEnabled(false);
+  };
 
   const handleStaffLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -860,14 +942,27 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
 
               <button
                 type="button"
-                onClick={() => setSoundEnabled((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold"
+                onClick={() => void handleSoundButtonClick()}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                  !soundEnabled
+                    ? "border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-muted)]"
+                    : audioReady
+                    ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                    : "border-amber-500/40 bg-amber-500/12 text-amber-800 dark:text-amber-200"
+                }`}
               >
                 {soundEnabled ? (
-                  <Volume2 className="h-3.5 w-3.5 text-emerald-500" />
+                  <Volume2 className="h-3.5 w-3.5" />
                 ) : (
-                  <VolumeX className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  <VolumeX className="h-3.5 w-3.5" />
                 )}
+                <span className="hidden sm:inline">
+                  {!soundEnabled
+                    ? t("staff.soundMuted")
+                    : audioReady
+                    ? t("staff.soundEnabled")
+                    : t("staff.enableSound")}
+                </span>
               </button>
 
               <button
@@ -923,6 +1018,45 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
           )}
 
           <main className="p-4 sm:p-6">
+            {!isSupabaseMode && (
+              <div className="print-hidden mb-4 flex items-center gap-2 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[11px] font-medium text-[var(--text-secondary)]">
+                <Info className="h-3.5 w-3.5 shrink-0 text-[var(--accent-gold)]" />
+                <span>{t("staff.localSyncHint")}</span>
+              </div>
+            )}
+
+            {incomingAlert && (
+              <div className="print-hidden surface-elevated mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-[16px] border-emerald-500/40 bg-emerald-500/12 px-4 py-3 text-xs font-bold text-emerald-800 dark:text-emerald-200">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Bell className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  <span className="truncate">{incomingAlert.message}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {safeActiveTab !== "requests" &&
+                    roleConfig.allowedTabs.includes("requests") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          handleSelectTab("requests");
+                          setIncomingAlert(null);
+                        }}
+                        className="btn-primary rounded-full px-3 py-1 text-[11px] font-bold"
+                      >
+                        {t("staff.viewIncomingQueue")}
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={() => setIncomingAlert(null)}
+                    className="rounded-full p-1 hover:bg-emerald-500/20"
+                    aria-label={t("common.close")}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {isSupabaseMode && staffMutationError && (
               <div className="mb-4 flex items-center justify-between gap-3 rounded-[14px] border border-red-500/35 bg-red-500/10 px-4 py-3 text-xs font-semibold text-red-700 dark:text-red-300">
                 <div className="flex items-center gap-2">
@@ -954,9 +1088,7 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
                 <LiveCommandCenter
                   role={activeRole}
                   staffLang={staffLang}
-                  soundEnabled={soundEnabled}
                   initialDeptFilter={activeRole === "manager" ? managerDeptFocus : "all"}
-                  hydrated={opsHydrated}
                 />
               )}
             {safeActiveTab === "qr_studio" &&

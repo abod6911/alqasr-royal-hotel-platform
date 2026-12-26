@@ -139,7 +139,9 @@ export function isRequestVisibleToRole(req: GuestRequest, role: StaffRole): bool
         req.status === "completed")
     );
   }
-  if (role === "reception") return req.department === "reception";
+  if (role === "reception") {
+    return req.department === "reception" || req.department === "kitchen";
+  }
   if (role === "housekeeping") return req.department === "housekeeping";
   if (role === "maintenance") return req.department === "maintenance";
   return false;
