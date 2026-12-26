@@ -5,6 +5,7 @@ import {
   BedDouble,
   Bell,
   ChefHat,
+  Columns2,
   ConciergeBell,
   LayoutDashboard,
   QrCode,
@@ -98,6 +99,44 @@ export function LockedLandingPage() {
             <p className="mt-1 text-xs text-white/80 sm:text-sm">
               {loc(state.settings.tagline)}
             </p>
+          </div>
+        </section>
+
+        {/* Prominent Interactive Demo Sandbox Banner */}
+        <section className="surface-card squircle-lg border border-[var(--accent-gold)]/35 bg-[var(--accent-soft)]/50 p-5 sm:p-6">
+          <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-gold)]/15 px-3 py-0.5 text-[11px] font-bold text-[var(--accent-gold)]">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{isAr ? "بدون تسجيل دخول" : "No Login Required"}</span>
+              </span>
+              <h2 className="text-lg font-bold text-[var(--text-primary)]">
+                {isAr
+                  ? "جرّب الديمو التفاعلي الكامل (كل المزايا)"
+                  : "Try the Full Interactive Demo (All Features)"}
+              </h2>
+              <p className="max-w-xl text-xs leading-relaxed text-[var(--text-secondary)]">
+                {isAr
+                  ? "افتح بوابة النزيل ولوحة الفندق والمطبخ وخدمة الغرف والموقع 360° في بيئة تجريبية معزولة لا تؤثر على البيانات الحقيقية."
+                  : "Explore Guest Portal, Admin, Kitchen, Room Service, and 360° Website inside an isolated browser sandbox."}
+              </p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              <Link
+                to="/demo"
+                className="btn-primary inline-flex items-center gap-2 rounded-[14px] px-4 py-2.5 text-xs font-bold shadow-sm"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>{isAr ? "جرّب الديمو الآن" : "Try Interactive Demo"}</span>
+              </Link>
+              <Link
+                to="/demo/split"
+                className="inline-flex items-center gap-2 rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-2.5 text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+              >
+                <Columns2 className="h-3.5 w-3.5 text-[var(--accent-gold)]" />
+                <span>{isAr ? "عرض مزدوج (جوال + إدارة)" : "Split Live View"}</span>
+              </Link>
+            </div>
           </div>
         </section>
 

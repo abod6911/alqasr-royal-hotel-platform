@@ -99,6 +99,8 @@ export function SuperAdminPage() {
   const {
     state,
     dataMode,
+    isSandboxDemo,
+    routePrefix,
     hotelId,
     retryCatalogLoad,
     resetDemoData,
@@ -171,7 +173,9 @@ export function SuperAdminPage() {
     };
   }, [isSupabaseMode, resolveSupabaseUser]);
 
-  const unlocked = isSupabaseMode
+  const unlocked = isSandboxDemo
+    ? true
+    : isSupabaseMode
     ? Boolean(
         authUserId &&
           membership &&
@@ -244,7 +248,7 @@ export function SuperAdminPage() {
     );
   }
 
-  if (!isSupabaseMode && !import.meta.env?.DEV) {
+  if (!isSandboxDemo && !isSupabaseMode && !import.meta.env?.DEV) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4">
         <div className="surface-card squircle-lg w-full max-w-md space-y-3 p-6 text-center sm:p-8">
@@ -419,7 +423,7 @@ export function SuperAdminPage() {
         {/* Quick Navigation Cards */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Link
-            to="/"
+            to={isSandboxDemo ? "/demo/website" : "/"}
             className="surface-card squircle-card flex items-center justify-between p-4 transition hover:border-[var(--border-strong)]"
           >
             <div className="flex items-center gap-3">
@@ -443,7 +447,7 @@ export function SuperAdminPage() {
           </Link>
 
           <Link
-            to="/room/204"
+            to={`${routePrefix}/room/204`}
             className="surface-card squircle-card flex items-center justify-between p-4 transition hover:border-[var(--border-strong)]"
           >
             <div className="flex items-center gap-3">
@@ -459,7 +463,7 @@ export function SuperAdminPage() {
           </Link>
 
           <Link
-            to="/admin"
+            to={`${routePrefix}/admin`}
             className="surface-card squircle-card flex items-center justify-between p-4 transition hover:border-[var(--border-strong)]"
           >
             <div className="flex items-center gap-3">
@@ -475,7 +479,7 @@ export function SuperAdminPage() {
           </Link>
 
           <Link
-            to="/kitchen"
+            to={`${routePrefix}/kitchen`}
             className="surface-card squircle-card flex items-center justify-between p-4 transition hover:border-[var(--border-strong)]"
           >
             <div className="flex items-center gap-3">
@@ -491,7 +495,7 @@ export function SuperAdminPage() {
           </Link>
 
           <Link
-            to="/room-service"
+            to={`${routePrefix}/room-service`}
             className="surface-card squircle-card flex items-center justify-between p-4 transition hover:border-[var(--border-strong)]"
           >
             <div className="flex items-center gap-3">

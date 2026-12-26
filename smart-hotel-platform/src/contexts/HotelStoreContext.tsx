@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { dataService } from "../services/dataService";
+import { dataService, demoDataService } from "../services/dataService";
 import {
   getActiveHotelSlug,
   isSupabaseConfigured,
@@ -93,6 +93,8 @@ export type DataMode = "local" | "supabase";
 interface HotelStoreContextValue {
   state: HotelPlatformState;
   dataMode: DataMode;
+  isSandboxDemo: boolean;
+  routePrefix: string;
   hotelSlug: string;
   hotelId: string | null;
   catalogLoading: boolean;
@@ -188,14 +190,27 @@ function applyDynamicDesignTokens(settings: HotelSettings): void {
   root.style.setProperty("--radius-lg", r.lg);
 }
 
-export function HotelStoreProvider({ children }: { children: React.ReactNode }) {
-  const dataMode: DataMode = isSupabaseConfigured() ? "supabase" : "local";
+export function HotelStoreProvider({
+  children,
+  sandboxDemo = false,
+}: {
+  children: React.ReactNode;
+  sandboxDemo?: boolean;
+}) {
+  const isSandboxDemo = sandboxDemo;
+  const routePrefix = sandboxDemo ? "/demo" : "";
+  const activeLocalService = sandboxDemo ? demoDataService : dataService;
+  const dataMode: DataMode = sandboxDemo
+    ? "local"
+    : isSupabaseConfigured()
+    ? "supabase"
+    : "local";
   const hotelSlug = getActiveHotelSlug();
 
   const [state, setState] = useState<HotelPlatformState>(() =>
     dataMode === "supabase"
       ? createEmptySupabaseShellState()
-      : dataService.loadState()
+      : activeLocalService.loadState()
   );
   const [hotelId, setHotelId] = useState<string | null>(null);
   const [catalogLoading, setCatalogLoading] = useState<boolean>(
@@ -391,22 +406,24 @@ export function HotelStoreProvider({ children }: { children: React.ReactNode }) 
       };
     }
 
-    const unsubscribe = dataService.subscribe((incoming) => {
+    const unsubscribe = activeLocalService.subscribe((incoming) => {
       stateRef.current = incoming;
       setState(incoming);
     });
     return unsubscribe;
-  }, [dataMode, hotelSlug, catalogAttempt]);
+  }, [dataMode, hotelSlug, catalogAttempt, activeLocalService]);
 
   const commit = useCallback(
     (updater: (prev: HotelPlatformState) => HotelPlatformState) => {
       const nextRaw = updater(stateRef.current);
       const next =
-        dataMode === "supabase" ? nextRaw : dataService.saveState(nextRaw, true);
+        dataMode === "supabase"
+          ? nextRaw
+          : activeLocalService.saveState(nextRaw, true);
       stateRef.current = next;
       setState(next);
     },
-    [dataMode]
+    [dataMode, activeLocalService]
   );
 
   const submitRequest = useCallback(
@@ -1170,15 +1187,18 @@ export function HotelStoreProvider({ children }: { children: React.ReactNode }) 
       return;
     }
     clearRateLimitsForDemo();
-    const fresh = dataService.resetDemoState();
+    const fresh = activeLocalService.resetDemoState();
+    stateRef.current = fresh;
     setState(fresh);
-  }, [dataMode, retryCatalogLoad]);
+  }, [dataMode, retryCatalogLoad, activeLocalService]);
 
   return (
     <HotelStoreContext.Provider
       value={{
         state,
         dataMode,
+        isSandboxDemo,
+        routePrefix,
         hotelSlug,
         hotelId,
         catalogLoading,

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   Coffee,
@@ -7,6 +8,7 @@ import {
   Phone,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Wifi,
 } from "lucide-react";
 import { ThemeToggleButton } from "../../components/ThemeToggleButton";
@@ -104,6 +106,13 @@ export function PublicWebsitePage() {
           </nav>
 
           <div className="flex items-center gap-2">
+            <Link
+              to="/demo"
+              className="hidden items-center gap-1.5 rounded-full border border-[var(--accent-gold)]/45 bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-bold text-[var(--accent-gold)] hover:opacity-90 sm:inline-flex"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{isAr ? "الديمو التفاعلي" : "Interactive Demo"}</span>
+            </Link>
             <ThemeToggleButton compact />
             <button
               type="button"

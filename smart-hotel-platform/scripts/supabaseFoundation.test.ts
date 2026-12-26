@@ -269,6 +269,23 @@ describe("Supabase SQL migration contracts", () => {
     const headers = fs.readFileSync(path.join(process.cwd(), "public", "_headers"), "utf8");
     assert.match(headers, /Content-Security-Policy:/);
     assert.match(headers, /script-src 'self'/);
+    assert.match(headers, /frame-ancestors 'self'/);
+    assert.match(headers, /X-Frame-Options:\s*SAMEORIGIN/);
     assert.ok(!/script-src[^;]*'unsafe-inline'/.test(headers));
+  });
+
+  it("isolates interactive demo sandbox storage and broadcast channel from local state", async () => {
+    const {
+      STORAGE_KEY,
+      SYNC_CHANNEL,
+      DEMO_STORAGE_KEY,
+      DEMO_SYNC_CHANNEL,
+      demoDataService,
+    } = await import("../src/services/dataService.ts");
+    assert.notEqual(DEMO_STORAGE_KEY, STORAGE_KEY);
+    assert.notEqual(DEMO_SYNC_CHANNEL, SYNC_CHANNEL);
+    const demoState = demoDataService.loadState();
+    assert.equal(demoState.featureFlags.enablePublicBookingWebsite, true);
+    assert.equal(demoState.featureFlags.enableRoomPinSecurity, false);
   });
 });

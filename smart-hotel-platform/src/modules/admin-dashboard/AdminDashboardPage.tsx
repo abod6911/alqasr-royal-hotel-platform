@@ -95,6 +95,7 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
   const {
     state,
     dataMode,
+    isSandboxDemo,
     hotelId,
     catalogLoading,
     catalogError,
@@ -221,7 +222,11 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
       canRoleAccessPortal(membership.role, targetPortal)
   );
 
-  const authed = isSupabaseMode ? supabaseAuthorized : localAuthed;
+  const authed = isSandboxDemo
+    ? true
+    : isSupabaseMode
+    ? supabaseAuthorized
+    : localAuthed;
 
   // Hydrate operational tables + open single hotel-scoped Realtime channel
   useEffect(() => {
@@ -409,6 +414,10 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
   };
 
   const handleSignOut = () => {
+    if (isSandboxDemo) {
+      navigate("/demo");
+      return;
+    }
     if (isSupabaseMode) {
       void signOutStaff().finally(() => {
         setAuthUserId(null);
@@ -503,7 +512,7 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
   }
 
   // Strict Local Demo Authentication Gate (only allowed in DEV when dataMode === "local")
-  if (!isSupabaseMode && !import.meta.env?.DEV) {
+  if (!isSandboxDemo && !isSupabaseMode && !import.meta.env?.DEV) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4">
         <div className="surface-card squircle-lg w-full max-w-md space-y-3 p-6 text-center sm:p-8">

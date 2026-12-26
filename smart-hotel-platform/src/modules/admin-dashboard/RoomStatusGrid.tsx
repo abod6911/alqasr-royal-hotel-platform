@@ -71,6 +71,7 @@ export function RoomStatusGrid({ role = "manager", authRole }: RoomStatusGridPro
   const {
     state,
     dataMode,
+    routePrefix,
     activeStaySessions,
     setRoomStatus,
     updateRoomPin,
@@ -188,8 +189,8 @@ export function RoomStatusGrid({ role = "manager", authRole }: RoomStatusGridPro
   };
 
   const getRoomPortalUrl = (roomNumber: string) => {
-    if (typeof window === "undefined") return `/room/${roomNumber}`;
-    return `${window.location.origin}/room/${roomNumber}`;
+    if (typeof window === "undefined") return `${routePrefix}/room/${roomNumber}`;
+    return `${window.location.origin}${routePrefix}/room/${roomNumber}`;
   };
 
   const handleCopyUrl = async (url: string) => {
@@ -507,7 +508,7 @@ export function RoomStatusGrid({ role = "manager", authRole }: RoomStatusGridPro
                   </div>
 
                   <Link
-                    to={`/room/${selectedRoom.roomNumber}`}
+                    to={`${routePrefix}/room/${selectedRoom.roomNumber}`}
                     className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[12px] py-2.5 text-xs font-semibold"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />

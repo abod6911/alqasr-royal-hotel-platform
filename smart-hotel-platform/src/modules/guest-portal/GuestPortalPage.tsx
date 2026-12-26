@@ -101,6 +101,8 @@ export function GuestPortalPage() {
   const {
     state,
     dataMode,
+    isSandboxDemo,
+    routePrefix,
     hotelSlug,
     catalogLoading,
     catalogError,
@@ -126,7 +128,7 @@ export function GuestPortalPage() {
     showTrackCta?: boolean;
   } | null>(null);
   const [supportOpen, setSupportOpen] = useState(false);
-  const [pinVerified, setPinVerified] = useState(false);
+  const [pinVerified, setPinVerified] = useState(isSandboxDemo);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -512,16 +514,16 @@ export function GuestPortalPage() {
 
   useEffect(() => {
     if (room && activeSection === "upgrades" && !showUpsells) {
-      navigate(`/room/${room.roomNumber}`, { replace: true });
+      navigate(`${routePrefix}/room/${room.roomNumber}`, { replace: true });
     }
-  }, [activeSection, showUpsells, room, navigate]);
+  }, [activeSection, showUpsells, room, navigate, routePrefix]);
 
   const goSection = (next: GuestSection) => {
     if (!room) return;
     if (next === "home") {
-      navigate(`/room/${room.roomNumber}`);
+      navigate(`${routePrefix}/room/${room.roomNumber}`);
     } else {
-      navigate(`/room/${room.roomNumber}/${next}`);
+      navigate(`${routePrefix}/room/${room.roomNumber}/${next}`);
     }
   };
 
@@ -872,7 +874,7 @@ export function GuestPortalPage() {
             ) : (
               <button
                 type="button"
-                onClick={() => navigate("/")}
+                onClick={() => navigate(isSandboxDemo ? "/demo" : "/")}
                 className="btn-tactile inline-flex items-center justify-center gap-1.5 rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-surface)] py-3 text-xs font-semibold text-[var(--text-primary)]"
               >
                 <Home className="h-3.5 w-3.5" />
@@ -920,7 +922,7 @@ export function GuestPortalPage() {
           <div className="grid grid-cols-2 gap-2.5 pt-1">
             <button
               type="button"
-              onClick={() => navigate("/")}
+              onClick={() => navigate(isSandboxDemo ? "/demo" : "/")}
               className="btn-primary inline-flex items-center justify-center gap-1.5 rounded-[14px] py-2.5 text-xs font-bold"
             >
               <Home className="h-3.5 w-3.5" />

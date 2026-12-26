@@ -11,7 +11,7 @@ interface WebsiteModuleTabProps {
 
 export function WebsiteModuleTab({ canManageBookings = true }: WebsiteModuleTabProps) {
   const { isEnabled } = useFeatureFlags();
-  const { state, dataMode, setRoomStatus, updateDirectBookingStatus } = useHotelStore();
+  const { state, dataMode, isSandboxDemo, routePrefix, setRoomStatus, updateDirectBookingStatus } = useHotelStore();
   const isSupabaseMode = dataMode === "supabase";
   const { t, lang, loc } = useLanguage();
   const isAr = lang === "ar";
@@ -44,7 +44,7 @@ export function WebsiteModuleTab({ canManageBookings = true }: WebsiteModuleTabP
 
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
-            to="/super-admin"
+            to={`${routePrefix}/super-admin`}
             className="btn-primary inline-flex items-center gap-2 rounded-[14px] px-5 py-3 text-xs font-semibold"
           >
             <ShieldCheck className="h-4 w-4" />
@@ -75,7 +75,7 @@ export function WebsiteModuleTab({ canManageBookings = true }: WebsiteModuleTabP
         </div>
 
         <Link
-          to="/"
+          to={isSandboxDemo ? "/demo/website" : "/"}
           className="btn-primary inline-flex items-center gap-2 rounded-[12px] px-4 py-2.5 text-xs font-semibold"
         >
           <ExternalLink className="h-3.5 w-3.5" />
