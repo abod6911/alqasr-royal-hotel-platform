@@ -19,28 +19,7 @@
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23121216'/%3E%3Crect x='4' y='4' width='56' height='56' rx='13' fill='none' stroke='%23D4AF37' stroke-width='2' stroke-opacity='0.65'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='34' fill='%23D4AF37'%3EV%3C/text%3E%3C/svg%3E"
     />
-    <script>
-      (function () {
-        try {
-          var mode = localStorage.getItem("smart_hotel_user_theme_v1");
-          if (mode !== "dark" && mode !== "light") {
-            var raw = localStorage.getItem("smart_hotel_platform_state_v1");
-            if (raw) {
-              var parsed = JSON.parse(raw);
-              if (parsed && parsed.settings && parsed.settings.themePreset === "royal-black-gold") {
-                mode = "dark";
-              }
-            }
-          }
-          var isDark = mode === "dark";
-          var root = document.documentElement;
-          root.dataset.theme = isDark ? "royal-black-gold" : "clean-white-charcoal";
-          root.classList.toggle("dark", isDark);
-          var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute("content", isDark ? "#09090B" : "#F7F7F5");
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
     <title>Vela Royal Suites — Smart Hotel Guest & Operations Platform</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

@@ -244,6 +244,26 @@ export function SuperAdminPage() {
     );
   }
 
+  if (!isSupabaseMode && !import.meta.env?.DEV) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4">
+        <div className="surface-card squircle-lg w-full max-w-md space-y-3 p-6 text-center sm:p-8">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[16px] bg-red-500/15 text-red-500">
+            <Lock className="h-6 w-6" />
+          </div>
+          <h1 className="text-lg font-bold text-[var(--text-primary)]">
+            {isAr ? "إعدادات الخادم غير مكتملة" : "Backend Configuration Required"}
+          </h1>
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+            {isAr
+              ? "وضع التجربة المحلي معطّل في بيئة الإنتاج. يرجى ضبط متغيرات Supabase البيئية قبل تشغيل لوحة مالك المنصة."
+              : "Local demo passcode mode is disabled in production builds. Configure Supabase environment variables to enable Super Admin authentication."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (!isSupabaseMode && !unlocked) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4 pb-24">
@@ -284,7 +304,7 @@ export function SuperAdminPage() {
                 inputMode="numeric"
                 value={passcode}
                 onChange={(e) => setPasscode(e.target.value)}
-                placeholder="2026"
+                placeholder="••••"
                 autoFocus
                 className="w-full rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-3 text-center font-mono text-xl tracking-[0.4em] outline-none focus:border-[var(--accent-primary)]"
               />

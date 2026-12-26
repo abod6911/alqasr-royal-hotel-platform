@@ -37,6 +37,17 @@ export function getSupabaseConfig(): SupabaseEnvConfig {
   };
 }
 
+export function isDevRuntime(): boolean {
+  return Boolean(
+    typeof import.meta !== "undefined" &&
+      (import.meta as { env?: { DEV?: boolean } }).env?.DEV
+  );
+}
+
+export function isLocalDemoAllowed(): boolean {
+  return !isSupabaseConfigured() && isDevRuntime();
+}
+
 export function isSupabaseConfigured(): boolean {
   return getSupabaseConfig().configured;
 }

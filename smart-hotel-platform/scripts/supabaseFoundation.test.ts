@@ -176,15 +176,28 @@ describe("Supabase SQL migration contracts", () => {
       "create-maintenance-upload-url",
       "index.ts"
     );
+    const corsPath = path.join(
+      process.cwd(),
+      "supabase",
+      "functions",
+      "_shared",
+      "cors.ts"
+    );
     assert.ok(fs.existsSync(fnPath), "create-maintenance-upload-url/index.ts must exist");
+    assert.ok(fs.existsSync(corsPath), "_shared/cors.ts must exist");
     const fnCode = fs.readFileSync(fnPath, "utf8");
+    const corsCode = fs.readFileSync(corsPath, "utf8");
+
+    assert.match(corsCode, /ALLOWED_ORIGINS/);
+    assert.ok(!/"Access-Control-Allow-Origin":\s*"\*"/.test(corsCode), "CORS must NOT allow wildcard *");
+    assert.match(fnCode, /detectImageMagicBytes/);
+    assert.match(fnCode, /MAX_UPLOADS_PER_SESSION\s*=\s*5/);
+    assert.match(fnCode, /5 \* 1024 \* 1024/);
+    assert.match(fnCode, /validate_guest_stay_token/);
     assert.match(fnCode, /image\/jpeg/);
     assert.match(fnCode, /image\/png/);
     assert.match(fnCode, /image\/webp/);
-    assert.match(fnCode, /5 \* 1024 \* 1024/);
-    assert.match(fnCode, /validate_guest_stay_token/);
-    assert.match(fnCode, /createSignedUploadUrl/);
-    assert.match(fnCode, /\$\{hotelId\}\/maintenance\/\$\{staySessionId\}/);
+    assert.match(fnCode, /\.upload\(/);
   });
 
   it("revokes excess default anon/authenticated EXECUTE grants in 0004 migration", () => {
@@ -207,5 +220,55 @@ describe("Supabase SQL migration contracts", () => {
       m4Code,
       /REVOKE ALL ON FUNCTION public\.checkout_room_session\([^)]+\) FROM PUBLIC,\s*anon;/i
     );
+  });
+
+  it("enforces server pricing, quantity checks, photo IDOR guard, column triggers, promo_codes FOR UPDATE, and booking rate limits in 0005", () => {
+    const m5 = readMigration("0005_security_hardening.sql");
+    const m5Code = stripSqlComments(m5);
+
+    // promo_codes + RLS + FOR UPDATE
+    assert.match(m5Code, /CREATE TABLE IF NOT EXISTS public\.promo_codes/i);
+    assert.match(m5Code, /ALTER TABLE public\.promo_codes ENABLE ROW LEVEL SECURITY;/i);
+    assert.match(m5Code, /FOR UPDATE;/i);
+    assert.match(m5Code, /SET used_count = used_count \+ 1/i);
+
+    // Column-level protection triggers (SECURITY INVOKER)
+    assert.match(m5Code, /trg_protect_hotels_super_admin_columns/);
+    assert.match(m5Code, /trg_protect_menu_items_kitchen_columns/);
+    assert.match(m5Code, /trg_protect_guest_requests_immutable_columns/);
+    for (const fnName of [
+      "protect_hotels_super_admin_columns",
+      "protect_menu_items_kitchen_columns",
+      "protect_guest_requests_immutable_columns",
+    ]) {
+      const fnMatch = m5Code.match(
+        new RegExp(`CREATE OR REPLACE FUNCTION public\\.${fnName}\\b([\\s\\S]*?)AS \\$\\$`)
+      );
+      assert.ok(fnMatch, `Function header not found for ${fnName}`);
+      assert.ok(
+        !/SECURITY DEFINER/i.test(fnMatch[1]),
+        `${fnName} must run as SECURITY INVOKER so current_user reflects caller role`
+      );
+    }
+
+    // Server pricing, quantity validation, photo path IDOR check
+    assert.match(m5Code, /INVALID_PHOTO_PATH/);
+    assert.match(m5Code, /INVALID_ITEM_QUANTITY/);
+    assert.match(m5Code, /MENU_ITEM_UNAVAILABLE/);
+    assert.match(m5Code, /UPSELL_OFFER_UNAVAILABLE/);
+    assert.match(m5Code, /BOOKING_RATE_LIMIT/);
+  });
+
+  it("disables mock payment gateway outside DEV mode and ships strict CSP", async () => {
+    const { processModularPayment } = await import("../src/modules/public-website/paymentGateway.ts");
+    await assert.rejects(
+      () => processModularPayment("stripe", 100),
+      /PAYMENT_GATEWAY_NOT_CONFIGURED/
+    );
+
+    const headers = fs.readFileSync(path.join(process.cwd(), "public", "_headers"), "utf8");
+    assert.match(headers, /Content-Security-Policy:/);
+    assert.match(headers, /script-src 'self'/);
+    assert.ok(!/script-src[^;]*'unsafe-inline'/.test(headers));
   });
 });

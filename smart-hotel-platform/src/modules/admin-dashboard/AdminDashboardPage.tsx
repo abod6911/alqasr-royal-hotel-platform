@@ -502,7 +502,27 @@ export function AdminDashboardPage({ lockedRole }: AdminDashboardPageProps) {
     }
   }
 
-  // Strict Local Demo Authentication Gate (only when dataMode === "local")
+  // Strict Local Demo Authentication Gate (only allowed in DEV when dataMode === "local")
+  if (!isSupabaseMode && !import.meta.env?.DEV) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4">
+        <div className="surface-card squircle-lg w-full max-w-md space-y-3 p-6 text-center sm:p-8">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[16px] bg-red-500/15 text-red-500">
+            <AlertTriangle className="h-6 w-6" />
+          </div>
+          <h1 className="text-lg font-bold text-[var(--text-primary)]">
+            {isAr ? "إعدادات الخادم غير مكتملة" : "Backend Configuration Required"}
+          </h1>
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+            {isAr
+              ? "وضع التجربة المحلي معطّل في بيئة الإنتاج. يرجى ضبط متغيرات Supabase البيئية قبل تشغيل لوحة الإدارة."
+              : "Local demo passcode mode is disabled in production builds. Configure Supabase environment variables to enable staff authentication."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (!isSupabaseMode && !authed) {
     const loginRole: StaffRole = lockedRole ?? selectedLoginRole;
     const loginConfig = STAFF_ROLE_CONFIG[loginRole];

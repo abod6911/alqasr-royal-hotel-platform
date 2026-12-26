@@ -271,7 +271,7 @@ export interface UploadMaintenancePhotoInput {
 export async function uploadMaintenancePhotoRemote(
   input: UploadMaintenancePhotoInput
 ): Promise<string> {
-  const client = requireClient();
+  requireClient();
   const config = getSupabaseConfig();
   const contentType = input.contentType.trim().toLowerCase();
 
@@ -282,22 +282,28 @@ export async function uploadMaintenancePhotoRemote(
     throw new Error("File exceeds 5 MB limit");
   }
 
+  const ext =
+    contentType === "image/png"
+      ? "png"
+      : contentType === "image/webp"
+      ? "webp"
+      : "jpg";
+
+  const formData = new FormData();
+  formData.append("hotelSlug", input.hotelSlug.trim().toLowerCase());
+  formData.append("roomNumber", input.roomNumber.trim());
+  formData.append("stayToken", input.stayToken.trim());
+  formData.append("file", input.blob, `maintenance.${ext}`);
+
   const baseUrl = config.url.replace(/\/+$/, "");
   const fnResponse = await fetch(
     `${baseUrl}/functions/v1/create-maintenance-upload-url`,
     {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
         apikey: config.anonKey,
       },
-      body: JSON.stringify({
-        hotelSlug: input.hotelSlug.trim().toLowerCase(),
-        roomNumber: input.roomNumber.trim(),
-        stayToken: input.stayToken.trim(),
-        contentType,
-        fileSizeBytes: input.blob.size,
-      }),
+      body: formData,
     }
   );
 
@@ -310,18 +316,11 @@ export async function uploadMaintenancePhotoRemote(
     payload = {};
   }
 
-  if (!fnResponse.ok || !payload.path || !payload.token) {
-    throw new Error(payload.error || "Unable to create signed upload URL");
-  }
-
-  const { error: uploadError } = await client.storage
-    .from("maintenance-photos")
-    .uploadToSignedUrl(payload.path, payload.token, input.blob, {
-      contentType,
-    });
-
-  if (uploadError) {
-    throw new Error(uploadError.message || "PHOTO_UPLOAD_FAILED");
+  if (!fnResponse.ok || !payload.path) {
+    if (fnResponse.status === 429) {
+      throw new Error("RATE_LIMIT_EXCEEDED: Maximum maintenance photo uploads reached");
+    }
+    throw new Error(payload.error || "Unable to upload maintenance photo");
   }
 
   return payload.path;
