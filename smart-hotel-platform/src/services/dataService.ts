@@ -3,6 +3,8 @@ import type { HotelPlatformState } from "../types/hotel";
 
 export const STORAGE_KEY = "smart_hotel_platform_state_v1";
 export const SYNC_CHANNEL = "smart_hotel_platform_sync_v1";
+export const DEMO_STORAGE_KEY = "smart_hotel_demo_sandbox_v1";
+export const DEMO_SYNC_CHANNEL = "smart_hotel_demo_sandbox_sync_v1";
 
 interface SyncEnvelope {
   type: "STATE_UPDATED";
@@ -84,15 +86,30 @@ class HotelDataService {
   private channel: BroadcastChannel | null = null;
   private senderId: string = createTabSenderId();
   private lastKnownUpdatedAt: string | undefined = undefined;
+  private storageKey: string;
+  private syncChannel: string;
+  private seedOverride?: (seed: HotelPlatformState) => HotelPlatformState;
 
-  constructor() {
+  constructor(
+    storageKey = STORAGE_KEY,
+    syncChannel = SYNC_CHANNEL,
+    seedOverride?: (seed: HotelPlatformState) => HotelPlatformState
+  ) {
+    this.storageKey = storageKey;
+    this.syncChannel = syncChannel;
+    this.seedOverride = seedOverride;
     if (typeof window !== "undefined" && "BroadcastChannel" in window) {
       try {
-        this.channel = new BroadcastChannel(SYNC_CHANNEL);
+        this.channel = new BroadcastChannel(this.syncChannel);
       } catch {
         this.channel = null;
       }
     }
+  }
+
+  private buildSeedState(): HotelPlatformState {
+    const seed = createInitialSeedState();
+    return this.seedOverride ? this.seedOverride(seed) : seed;
   }
 
   getSenderId(): string {
@@ -134,12 +151,12 @@ class HotelDataService {
 
   loadState(): HotelPlatformState {
     if (typeof window === "undefined") {
-      return createInitialSeedState();
+      return this.buildSeedState();
     }
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage.getItem(this.storageKey);
       if (!raw) {
-        const seed = createInitialSeedState();
+        const seed = this.buildSeedState();
         this.saveState(seed, false);
         return seed;
       }
@@ -148,7 +165,7 @@ class HotelDataService {
       this.lastKnownUpdatedAt = normalized.lastUpdatedAt;
       return normalized;
     } catch {
-      const seed = createInitialSeedState();
+      const seed = this.buildSeedState();
       this.saveState(seed, false);
       return seed;
     }
@@ -164,7 +181,7 @@ class HotelDataService {
 
     if (typeof window !== "undefined") {
       try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        window.localStorage.setItem(this.storageKey, JSON.stringify(next));
       } catch {
         // QuotaExceededError recovery: strip photos from finished requests first,
         // then trim oldest requests if still overflowing so active orders stay saved.
@@ -181,7 +198,7 @@ class HotelDataService {
           requests: prunedRequests,
         };
         try {
-          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(compacted));
+          window.localStorage.setItem(this.storageKey, JSON.stringify(compacted));
           next = compacted;
         } catch {
           const trimmed: HotelPlatformState = {
@@ -189,7 +206,7 @@ class HotelDataService {
             requests: compacted.requests.slice(0, 50),
           };
           try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
+            window.localStorage.setItem(this.storageKey, JSON.stringify(trimmed));
             next = trimmed;
           } catch {
             // Storage completely unavailable
@@ -216,7 +233,7 @@ class HotelDataService {
   }
 
   resetDemoState(): HotelPlatformState {
-    const fresh = createInitialSeedState();
+    const fresh = this.buildSeedState();
     return this.saveState(fresh, true);
   }
 
@@ -247,7 +264,7 @@ class HotelDataService {
     };
 
     const handleStorage = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY || !event.newValue) return;
+      if (event.key !== this.storageKey || !event.newValue) return;
       const parsed = parseCrossTabSyncPayload(
         event.newValue,
         this.senderId,
@@ -258,7 +275,7 @@ class HotelDataService {
 
     const reloadFromStorage = () => {
       try {
-        const raw = window.localStorage.getItem(STORAGE_KEY);
+        const raw = window.localStorage.getItem(this.storageKey);
         if (!raw) return;
         const parsed = parseCrossTabSyncPayload(
           raw,
@@ -296,3 +313,18 @@ class HotelDataService {
 }
 
 export const dataService = new HotelDataService();
+export const demoDataService = new HotelDataService(
+  DEMO_STORAGE_KEY,
+  DEMO_SYNC_CHANNEL,
+  (seed) => ({
+    ...seed,
+    featureFlags: {
+      ...seed.featureFlags,
+      enablePublicBookingWebsite: true,
+      enableUpsellsModule: true,
+      enableAutoTranslation: true,
+      enableRoomPinSecurity: false,
+      enableDemoBar: false,
+    },
+  })
+);

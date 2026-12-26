@@ -32,7 +32,7 @@ export function DirectBookingModal({
   initialGuests,
   onClose,
 }: DirectBookingModalProps) {
-  const { state, dataMode, hotelSlug, createDirectBooking } = useHotelStore();
+  const { state, dataMode, isSandboxDemo, hotelSlug, createDirectBooking } = useHotelStore();
   const isSupabaseMode = dataMode === "supabase";
   const { loc, t, lang } = useLanguage();
   const isAr = lang === "ar";
@@ -162,7 +162,9 @@ export function DirectBookingModal({
       }
 
       const assignedRoom = availableRooms[0];
-      const payment = await processModularPayment(provider, totalAmount);
+      const payment = isSandboxDemo
+        ? { status: "pending_payment" as const }
+        : await processModularPayment(provider, totalAmount);
 
       const created = createDirectBooking({
         categoryId: category.id,
@@ -185,9 +187,10 @@ export function DirectBookingModal({
       });
 
       setConfirmedRef({
-        ref: created.bookingRef,
+        ref: isSandboxDemo ? `DEMO-${created.bookingRef}` : created.bookingRef,
         room: assignedRoom.roomNumber,
         total: totalAmount,
+        pendingPayment: isSandboxDemo,
       });
     } catch (err) {
       const classified = classifySupabaseGuestError(err);
