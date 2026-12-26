@@ -1,4 +1,4 @@
-name: Deploy to Cloudflare Workers
+name: Deploy Smart Hotel Platform to Cloudflare Workers
 
 on:
   push:
@@ -7,11 +7,14 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-and-deploy:
+  verify-and-deploy:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       deployments: write
+    defaults:
+      run:
+        working-directory: smart-hotel-platform
 
     steps:
       - name: Checkout repository
@@ -20,25 +23,27 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: "npm"
+          cache-dependency-path: smart-hotel-platform/package-lock.json
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Generate Prisma Client
-        run: npx prisma generate
+      - name: Typecheck
+        run: npm run typecheck
 
-      - name: Build OpenNext Cloudflare Worker bundle
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL || 'postgresql://placeholder:placeholder@localhost:5432/placeholder' }}
-          DIRECT_URL: ${{ secrets.DIRECT_URL || 'postgresql://placeholder:placeholder@localhost:5432/placeholder' }}
-        run: npm run cf:build
+      - name: Run automated tests
+        run: npm test
 
-      - name: Deploy Worker with Wrangler
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Deploy Smart Hotel Platform with Wrangler
         if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: smart-hotel-platform
           command: deploy

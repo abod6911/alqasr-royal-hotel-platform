@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "alqasr-royal-hotel-platform",
+  "name": "alqasr-legacy-nextjs-archive",
   "main": ".open-next/worker.js",
   "workers_dev": true,
   "compatibility_date": "2026-12-01",
@@ -15,9 +15,6 @@
       "id": "d6bc1325563349edbbe447cd04d5aa78"
     }
   ],
-  "vars": {
-    "ALLOW_EDGE_KV_SECRETS": "1"
-  },
   "observability": {
     "enabled": true,
     "traces": {
