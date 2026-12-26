@@ -126,11 +126,15 @@ export function PublicWebsitePage() {
         {/* Hero Section */}
         <section className="surface-card squircle-lg relative overflow-hidden">
           <div className="relative h-[420px] sm:h-[500px]">
-            <img
-              src={state.settings.heroImageUrl}
-              alt={loc(state.settings.hotelName)}
-              className="h-full w-full object-cover"
-            />
+            {state.settings.heroImageUrl ? (
+              <img
+                src={state.settings.heroImageUrl}
+                alt={loc(state.settings.hotelName)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="h-full w-full bg-zinc-900" />
+            )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/15" />
 
             <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-10">

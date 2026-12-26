@@ -75,11 +75,15 @@ export function LockedLandingPage() {
 
         {/* Luxury Hero */}
         <section className="squircle-lg relative overflow-hidden shadow-[var(--shadow-card)]">
-          <img
-            src={state.settings.heroImageUrl}
-            alt={loc(state.settings.hotelName)}
-            className="h-56 w-full object-cover sm:h-72"
-          />
+          {state.settings.heroImageUrl ? (
+            <img
+              src={state.settings.heroImageUrl}
+              alt={loc(state.settings.hotelName)}
+              className="h-56 w-full object-cover sm:h-72"
+            />
+          ) : (
+            <div className="h-56 w-full bg-zinc-900 sm:h-72" />
+          )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-black/15" />
           <div className="absolute inset-x-0 bottom-0 p-6 text-white sm:p-8">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold backdrop-blur-md">

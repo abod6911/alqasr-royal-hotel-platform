@@ -186,4 +186,26 @@ describe("Supabase SQL migration contracts", () => {
     assert.match(fnCode, /createSignedUploadUrl/);
     assert.match(fnCode, /\$\{hotelId\}\/maintenance\/\$\{staySessionId\}/);
   });
+
+  it("revokes excess default anon/authenticated EXECUTE grants in 0004 migration", () => {
+    const m4 = readMigration("0004_revoke_excess_rpc_grants.sql");
+    const m4Code = stripSqlComments(m4);
+
+    assert.match(
+      m4Code,
+      /REVOKE ALL ON FUNCTION public\.resolve_active_stay_session\([^)]+\) FROM PUBLIC,\s*anon,\s*authenticated;/i
+    );
+    assert.match(
+      m4Code,
+      /REVOKE ALL ON FUNCTION public\.validate_guest_stay_token\([^)]+\) FROM PUBLIC,\s*anon,\s*authenticated;/i
+    );
+    assert.match(
+      m4Code,
+      /REVOKE ALL ON FUNCTION public\.checkin_room_session\([^)]+\) FROM PUBLIC,\s*anon;/i
+    );
+    assert.match(
+      m4Code,
+      /REVOKE ALL ON FUNCTION public\.checkout_room_session\([^)]+\) FROM PUBLIC,\s*anon;/i
+    );
+  });
 });
