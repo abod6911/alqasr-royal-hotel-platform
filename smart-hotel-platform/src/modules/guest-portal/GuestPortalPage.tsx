@@ -720,11 +720,11 @@ export function GuestPortalPage() {
     return allOk;
   };
 
-  const handleRequestUpsell = (offer: UpsellOffer) => {
+  const handleRequestUpsell = async (offer: UpsellOffer): Promise<void> => {
     if (!room) return;
     if (isSupabaseMode) {
       const department = resolveUpsellDepartment(offer);
-      void submitRemoteGuestRequest({
+      const res = await submitRemoteGuestRequest({
         kind: "upsell",
         department,
         title: offer.title,
@@ -733,14 +733,13 @@ export function GuestPortalPage() {
         upsellCategory: offer.category,
         amount: offer.price,
         idempotencyKey: generateIdempotencyKey("upsell"),
-      }).then((res) => {
-        if (!res.ok) {
-          showToast(res.errorMessage || t("guest.requestFailed"), "error");
-          return;
-        }
-        goSection("orders");
-        showToast(`${t("requests.sentTo")} ${t(`dept.${department}`)}`, "success");
       });
+      if (!res.ok) {
+        showToast(res.errorMessage || t("guest.requestFailed"), "error");
+        return;
+      }
+      goSection("orders");
+      showToast(`${t("requests.sentTo")} ${t(`dept.${department}`)}`, "success");
       return;
     }
     guardPaidAction(() => {

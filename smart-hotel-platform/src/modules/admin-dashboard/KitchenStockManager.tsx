@@ -13,9 +13,13 @@ const CATEGORIES: Array<{ key: MenuCategoryKey | "all"; ar: string; en: string }
   { key: "desserts", ar: "الحلويات", en: "Desserts" },
 ];
 
-export function KitchenStockManager() {
+interface KitchenStockManagerProps {
+  canEditBuffet?: boolean;
+}
+
+export function KitchenStockManager({ canEditBuffet = true }: KitchenStockManagerProps) {
   const { state, upsertMenuItem, updateSettings } = useHotelStore();
-  const { lang, loc } = useLanguage();
+  const { lang, loc, t } = useLanguage();
   const isAr = lang === "ar";
 
   const [query, setQuery] = useState("");
@@ -67,11 +71,14 @@ export function KitchenStockManager() {
 
         <motion.button
           type="button"
-          whileTap={{ scale: 0.94 }}
-          onClick={() =>
-            updateSettings({ buffetAvailable: !state.settings.buffetAvailable })
-          }
-          className={`rounded-full px-4 py-2 text-xs font-bold transition ${
+          whileTap={{ scale: canEditBuffet ? 0.94 : 1 }}
+          disabled={!canEditBuffet}
+          title={!canEditBuffet ? t("staff.managerOnlyBuffet") : undefined}
+          onClick={() => {
+            if (!canEditBuffet) return;
+            updateSettings({ buffetAvailable: !state.settings.buffetAvailable });
+          }}
+          className={`rounded-full px-4 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
             state.settings.buffetAvailable
               ? "bg-red-500/15 text-red-600 hover:bg-red-500/25 dark:text-red-400"
               : "bg-emerald-600 text-white hover:bg-emerald-500"

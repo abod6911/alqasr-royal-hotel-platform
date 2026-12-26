@@ -145,6 +145,7 @@ export interface GuestRequest {
   items?: OrderCartLine[];
   maintenanceCategory?: "ac" | "lighting" | "plumbing" | "tv_wifi" | "other";
   photoDataUrl?: string;
+  photoPath?: string;
   upsellOfferId?: string;
   upsellCategory?: UpsellCategory;
   amount?: number;
@@ -199,9 +200,31 @@ export interface DirectBooking {
   vatAmount: number;
   totalAmount: number;
   paymentProvider: "moyasar" | "hyperpay" | "tap" | "stripe" | "pay_at_hotel";
-  paymentStatus: "paid" | "pending_payment";
+  paymentStatus: "paid" | "pending_payment" | "refunded";
+  bookingStatus?: "pending" | "confirmed" | "checked_in" | "checked_out" | "cancelled";
   policyAccepted: boolean;
   createdAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  hotelId: string | null;
+  actorUserId: string | null;
+  actorRole: string;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface ActiveStaySessionSummary {
+  id: string;
+  roomId: string;
+  guestName: string;
+  checkInDate: string;
+  checkOutDate: string;
+  expiresAt: string;
 }
 
 export type BreakfastMode = "free_buffet" | "paid_buffet" | "none";

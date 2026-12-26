@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Bell,
   BellOff,
+  Camera,
   Check,
   CheckCircle2,
   ChefHat,
@@ -11,6 +12,7 @@ import {
   CookingPot,
   ExternalLink,
   Languages,
+  Loader2,
   PackageCheck,
   Truck,
   Wrench,
@@ -24,6 +26,8 @@ import {
 } from "../../config/staffRoles";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { isRenderablePhotoDataUrl } from "../../services/supabaseStaffHelpers";
+import { createSignedMaintenancePhotoUrl } from "../../services/supabaseStaffService";
 import { translateSynchronously } from "../../services/translationService";
 import { playNotificationChime } from "../../utils/sound";
 import type {
@@ -37,6 +41,7 @@ interface LiveCommandCenterProps {
   staffLang: "ar" | "en";
   soundEnabled: boolean;
   initialDeptFilter?: RequestDepartment | "all";
+  hydrated?: boolean;
 }
 
 const DEPT_TABS: Array<{ key: RequestDepartment | "all"; ar: string; en: string }> = [
@@ -66,6 +71,7 @@ export function LiveCommandCenter({
   staffLang,
   soundEnabled,
   initialDeptFilter = "all",
+  hydrated = true,
 }: LiveCommandCenterProps) {
   const { state, updateRequestStatus } = useHotelStore();
   const { loc, t } = useLanguage();
@@ -78,6 +84,8 @@ export function LiveCommandCenter({
   const [kitchenFilter, setKitchenFilter] = useState<KitchenFilter>("active");
   const [roomServiceFilter, setRoomServiceFilter] = useState<RoomServiceFilter>("active");
   const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
+  const [loadingPhotoId, setLoadingPhotoId] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [incomingBanner, setIncomingBanner] = useState<string | null>(null);
   const [, setTick] = useState(0);
 
@@ -88,6 +96,7 @@ export function LiveCommandCenter({
   );
 
   const prevIdsRef = useRef<Set<string>>(new Set(roleRequests.map((r) => r.id)));
+  const seededAfterHydrateRef = useRef<boolean>(hydrated);
   const bannerTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -109,9 +118,19 @@ export function LiveCommandCenter({
     return () => window.clearInterval(id);
   }, []);
 
-  // Only chime & notify for NEW requests visible to THIS role (including Kitchen -> Room Service handoffs)
+  // Only chime & notify for NEW requests visible to THIS role (skip initial Supabase hydrate)
   useEffect(() => {
     const currentIds = new Set(roleRequests.map((r) => r.id));
+    if (!hydrated) {
+      seededAfterHydrateRef.current = false;
+      prevIdsRef.current = currentIds;
+      return;
+    }
+    if (!seededAfterHydrateRef.current) {
+      seededAfterHydrateRef.current = true;
+      prevIdsRef.current = currentIds;
+      return;
+    }
     let newlyArrived: GuestRequest | undefined;
     for (const req of roleRequests) {
       if (!prevIdsRef.current.has(req.id)) {
@@ -145,7 +164,25 @@ export function LiveCommandCenter({
       }, 4500);
     }
     prevIdsRef.current = currentIds;
-  }, [roleRequests, soundEnabled, isStaffAr, loc, role]);
+  }, [roleRequests, hydrated, soundEnabled, isStaffAr, loc, role]);
+
+  const handleInspectPhoto = async (req: GuestRequest) => {
+    setPhotoError(null);
+    if (isRenderablePhotoDataUrl(req.photoDataUrl)) {
+      setLightboxPhoto(req.photoDataUrl!);
+      return;
+    }
+    if (!req.photoPath) return;
+    setLoadingPhotoId(req.id);
+    try {
+      const signedUrl = await createSignedMaintenancePhotoUrl(req.photoPath);
+      setLightboxPhoto(signedUrl);
+    } catch {
+      setPhotoError(t("staff.photoLoadError"));
+    } finally {
+      setLoadingPhotoId(null);
+    }
+  };
 
   const dndRoomNumbers = useMemo(() => {
     return new Set(
@@ -245,6 +282,19 @@ export function LiveCommandCenter({
         <div className="surface-elevated flex items-center gap-2.5 rounded-[16px] border-emerald-500/35 bg-emerald-500/12 px-4 py-3 text-xs font-bold text-emerald-700 dark:text-emerald-300">
           <Bell className="h-4 w-4 shrink-0" />
           <span>{incomingBanner}</span>
+        </div>
+      )}
+
+      {photoError && (
+        <div className="surface-elevated flex items-center justify-between gap-2.5 rounded-[16px] border-red-500/35 bg-red-500/10 px-4 py-3 text-xs font-semibold text-red-700 dark:text-red-300">
+          <span>{photoError}</span>
+          <button
+            type="button"
+            onClick={() => setPhotoError(null)}
+            className="rounded-full p-1 hover:bg-red-500/15"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
@@ -614,19 +664,34 @@ export function LiveCommandCenter({
                     )}
                   </div>
 
-                  {req.photoDataUrl && (
+                  {(isRenderablePhotoDataUrl(req.photoDataUrl) || Boolean(req.photoPath)) && (
                     <div className="mt-2.5">
                       <button
                         type="button"
-                        onClick={() => setLightboxPhoto(req.photoDataUrl!)}
-                        className="group relative inline-flex items-center gap-2 rounded-[12px] border border-[var(--border-strong)] p-1.5 pe-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+                        disabled={loadingPhotoId === req.id}
+                        onClick={() => void handleInspectPhoto(req)}
+                        className="group relative inline-flex items-center gap-2 rounded-[12px] border border-[var(--border-strong)] p-1.5 pe-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--accent-soft)] disabled:opacity-60"
                       >
-                        <img
-                          src={req.photoDataUrl}
-                          alt="Maintenance attachment"
-                          className="h-10 w-10 rounded-[8px] object-cover"
-                        />
-                        <span>{isStaffAr ? "عرض صورة البلاغ" : "Inspect Photo"}</span>
+                        {isRenderablePhotoDataUrl(req.photoDataUrl) ? (
+                          <img
+                            src={req.photoDataUrl}
+                            alt="Maintenance attachment"
+                            className="h-10 w-10 rounded-[8px] object-cover"
+                          />
+                        ) : (
+                          <span className="flex h-10 w-10 items-center justify-center rounded-[8px] bg-[var(--accent-soft)] text-[var(--accent-gold)]">
+                            {loadingPhotoId === req.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Camera className="h-4 w-4" />
+                            )}
+                          </span>
+                        )}
+                        <span>
+                          {loadingPhotoId === req.id
+                            ? t("staff.loadingPhoto")
+                            : t("staff.inspectPhoto")}
+                        </span>
                         <ExternalLink className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                       </button>
                     </div>

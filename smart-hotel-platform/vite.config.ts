@@ -8,6 +8,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
+          supabase: ["@supabase/supabase-js"],
           "framer-motion": ["framer-motion"],
           "lucide-react": ["lucide-react"],
           "react-router": ["react-router", "react-router-dom"],

@@ -13,16 +13,20 @@ import {
   Unlock,
 } from "lucide-react";
 import { useFeatureFlags } from "../contexts/FeatureFlagsContext";
+import { useHotelStore } from "../contexts/HotelStoreContext";
 import { useLanguage } from "../contexts/LanguageContext";
 
 export function DemoSwitcherBar() {
   const { flags } = useFeatureFlags();
+  const { dataMode } = useHotelStore();
   const { lang } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(true);
 
-  if (!flags.enableDemoBar || location.pathname.startsWith("/room/")) return null;
+  if (dataMode === "supabase" || !flags.enableDemoBar || location.pathname.startsWith("/room/")) {
+    return null;
+  }
 
   const isAr = lang === "ar";
   const path = location.pathname;

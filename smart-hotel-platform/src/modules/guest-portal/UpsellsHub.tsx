@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { ArrowUpRight, Clock, Crown, Gift } from "lucide-react";
+import { ArrowUpRight, Clock, Crown, Gift, Loader2 } from "lucide-react";
 import { useLanguage } from "../../contexts/LanguageContext";
 import type { UpsellOffer } from "../../types/hotel";
 
 interface UpsellsHubProps {
   upsells: UpsellOffer[];
   currency: string;
-  onRequestUpsell: (offer: UpsellOffer) => void;
+  onRequestUpsell: (offer: UpsellOffer) => void | Promise<void>;
 }
 
 type UpsellFilter = "all" | "stay" | "upgrades" | "services";
@@ -19,6 +19,17 @@ export function UpsellsHub({
   const { loc, t, lang } = useLanguage();
   const [filter, setFilter] = useState<UpsellFilter>("all");
   const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
+  const [requestingId, setRequestingId] = useState<string | null>(null);
+
+  const handleRequestClick = async (offer: UpsellOffer) => {
+    if (requestingId) return;
+    setRequestingId(offer.id);
+    try {
+      await onRequestUpsell(offer);
+    } finally {
+      setRequestingId(null);
+    }
+  };
 
   const activeOffers = useMemo(() => {
     return upsells.filter((u) => {
@@ -139,11 +150,18 @@ export function UpsellsHub({
 
                   <button
                     type="button"
-                    onClick={() => onRequestUpsell(offer)}
-                    className="btn-primary inline-flex min-h-[34px] items-center gap-1 rounded-full px-3.5 py-1 text-xs font-semibold"
+                    disabled={requestingId !== null}
+                    onClick={() => void handleRequestClick(offer)}
+                    className="btn-primary inline-flex min-h-[34px] items-center gap-1 rounded-full px-3.5 py-1 text-xs font-semibold disabled:opacity-60"
                   >
-                    <span>{t("upsells.requestBtn")}</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    {requestingId === offer.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <>
+                        <span>{t("upsells.requestBtn")}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </>
+                    )}
                   </button>
                 </div>
               </div>

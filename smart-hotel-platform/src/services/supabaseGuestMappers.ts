@@ -460,6 +460,7 @@ export function mapGuestRequestRow(row: GuestRequestRow): GuestRequest {
     maintenanceCategory: row.maintenance_category ?? undefined,
     // Private maintenance photos are stored as Storage object paths (never Base64)
     photoDataUrl: undefined,
+    photoPath: row.photo_path ?? undefined,
     upsellOfferId: row.upsell_offer_id ?? undefined,
     upsellCategory,
     amount:

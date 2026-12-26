@@ -1,14 +1,21 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarCheck2, ExternalLink, Lock, ShieldCheck } from "lucide-react";
 import { useFeatureFlags } from "../../contexts/FeatureFlagsContext";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 
-export function WebsiteModuleTab() {
+interface WebsiteModuleTabProps {
+  canManageBookings?: boolean;
+}
+
+export function WebsiteModuleTab({ canManageBookings = true }: WebsiteModuleTabProps) {
   const { isEnabled } = useFeatureFlags();
-  const { state, setRoomStatus } = useHotelStore();
+  const { state, dataMode, setRoomStatus, updateDirectBookingStatus } = useHotelStore();
+  const isSupabaseMode = dataMode === "supabase";
   const { t, lang, loc } = useLanguage();
   const isAr = lang === "ar";
+  const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
 
   const unlocked = isEnabled("enablePublicBookingWebsite");
 
@@ -77,6 +84,11 @@ export function WebsiteModuleTab() {
       </div>
 
       <div className="surface-card squircle-card overflow-x-auto p-4">
+        {state.bookings.length === 0 ? (
+          <p className="py-8 text-center text-xs text-[var(--text-muted)]">
+            {isAr ? "لا توجد حجوزات مباشرة مسجلة بعد." : "No direct bookings recorded yet."}
+          </p>
+        ) : (
         <table className="w-full min-w-[680px] text-start text-xs">
           <thead>
             <tr className="border-b border-[var(--border-hairline)] text-[var(--text-muted)]">
@@ -85,13 +97,14 @@ export function WebsiteModuleTab() {
               <th className="py-2.5 text-start font-semibold">{isAr ? "الفئة والغرفة" : "Category / Room"}</th>
               <th className="py-2.5 text-start font-semibold">{isAr ? "التواريخ" : "Dates"}</th>
               <th className="py-2.5 text-start font-semibold">{isAr ? "الإجمالي" : "Total"}</th>
-              <th className="py-2.5 text-start font-semibold">{isAr ? "الحالة" : "Payment"}</th>
+              <th className="py-2.5 text-start font-semibold">{isAr ? "الحالة" : "Status"}</th>
               <th className="py-2.5 text-end font-semibold">{isAr ? "إجراء" : "Action"}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border-hairline)]">
             {state.bookings.map((bk) => {
               const cat = state.categories.find((c) => c.id === bk.categoryId);
+              const isBusy = busyBookingId === bk.id;
               return (
                 <tr key={bk.id}>
                   <td className="py-3 font-mono font-bold">{bk.bookingRef}</td>
@@ -101,9 +114,11 @@ export function WebsiteModuleTab() {
                   </td>
                   <td className="py-3">
                     <div>{cat ? loc(cat.name) : bk.categoryId}</div>
-                    <div className="text-[11px] font-semibold text-[var(--accent-gold)]">
-                      #{bk.assignedRoomNumber}
-                    </div>
+                    {bk.assignedRoomNumber && (
+                      <div className="text-[11px] font-semibold text-[var(--accent-gold)]">
+                        #{bk.assignedRoomNumber}
+                      </div>
+                    )}
                   </td>
                   <td className="py-3 font-mono text-[11px]">
                     {bk.checkIn} → {bk.checkOut} ({bk.nights}n)
@@ -112,30 +127,82 @@ export function WebsiteModuleTab() {
                     {bk.totalAmount.toLocaleString()} {state.settings.currency}
                   </td>
                   <td className="py-3">
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                        bk.paymentStatus === "paid"
-                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                          : "bg-amber-500/15 text-amber-600 dark:text-amber-300"
-                      }`}
-                    >
-                      {bk.paymentStatus === "paid" ? "PAID" : "PENDING"} ({bk.paymentProvider})
-                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                          bk.paymentStatus === "paid"
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            : "bg-amber-500/15 text-amber-600 dark:text-amber-300"
+                        }`}
+                      >
+                        {bk.paymentStatus.toUpperCase()} ({bk.paymentProvider})
+                      </span>
+                      {bk.bookingStatus && (
+                        <span className="rounded-full bg-[var(--bg-muted)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
+                          {bk.bookingStatus.toUpperCase()}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-3 text-end">
-                    <button
-                      type="button"
-                      onClick={() => setRoomStatus(bk.assignedRoomNumber, "occupied")}
-                      className="rounded-[9px] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold hover:opacity-80"
-                    >
-                      {isAr ? "تأكيد التسكين" : "Confirm Check-In"}
-                    </button>
+                    {isSupabaseMode && canManageBookings ? (
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {bk.paymentStatus !== "paid" && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              setBusyBookingId(bk.id);
+                              try {
+                                await updateDirectBookingStatus(bk.id, {
+                                  paymentStatus: "paid",
+                                  bookingStatus: "confirmed",
+                                });
+                              } finally {
+                                setBusyBookingId(null);
+                              }
+                            }}
+                            className="rounded-[9px] bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/25 disabled:opacity-50 dark:text-emerald-300"
+                          >
+                            {isAr ? "تأكيد ودفع" : "Confirm & Paid"}
+                          </button>
+                        )}
+                        {bk.bookingStatus !== "cancelled" && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              setBusyBookingId(bk.id);
+                              try {
+                                await updateDirectBookingStatus(bk.id, {
+                                  bookingStatus: "cancelled",
+                                });
+                              } finally {
+                                setBusyBookingId(null);
+                              }
+                            }}
+                            className="rounded-[9px] bg-red-500/12 px-2.5 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-500/20 disabled:opacity-50 dark:text-red-400"
+                          >
+                            {isAr ? "إلغاء" : "Cancel"}
+                          </button>
+                        )}
+                      </div>
+                    ) : bk.assignedRoomNumber ? (
+                      <button
+                        type="button"
+                        onClick={() => setRoomStatus(bk.assignedRoomNumber, "occupied")}
+                        className="rounded-[9px] bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold hover:opacity-80"
+                      >
+                        {isAr ? "تأكيد التسكين" : "Confirm Check-In"}
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+        )}
       </div>
     </div>
   );

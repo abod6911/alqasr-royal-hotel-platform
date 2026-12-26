@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import {
+  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -312,6 +313,15 @@ function ActiveOrderCard({
       </div>
 
       {/* Neat Completion Flourish before folding into Completed */}
+      {(req.photoPath || req.photoDataUrl) && (
+        <div className="mt-3 flex items-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-muted)]/70 px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-secondary)]">
+            <Camera className="h-3 w-3 shrink-0 text-[var(--accent-gold)]" />
+            <span>{t("tracker.photoAttached")}</span>
+          </span>
+        </div>
+      )}
+
       <AnimatePresence initial={false}>
         {isCelebrating && (
           <motion.div
@@ -352,7 +362,11 @@ function CompletedOrderRow({ req, prefersReducedMotion }: CompletedOrderRowProps
 
   const finishedTimestamp = req.completedAt ?? req.createdAt;
   const hasDetails = Boolean(
-    !isDeclined || (req.items && req.items.length > 0) || req.originalText
+    !isDeclined ||
+      (req.items && req.items.length > 0) ||
+      req.originalText ||
+      req.photoPath ||
+      req.photoDataUrl
   );
 
   return (
@@ -469,6 +483,15 @@ function CompletedOrderRow({ req, prefersReducedMotion }: CompletedOrderRowProps
                   {req.originalText}
                 </p>
               ) : null}
+
+              {(req.photoPath || req.photoDataUrl) && (
+                <div className="pt-0.5">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-muted)]/70 px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-secondary)]">
+                    <Camera className="h-3 w-3 shrink-0 text-[var(--accent-gold)]" />
+                    <span>{t("tracker.photoAttached")}</span>
+                  </span>
+                </div>
+              )}
             </div>
           </motion.div>
         )}

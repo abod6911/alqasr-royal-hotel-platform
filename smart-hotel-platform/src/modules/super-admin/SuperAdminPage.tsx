@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   BedDouble,
@@ -9,11 +9,14 @@ import {
   KeyRound,
   LayoutDashboard,
   Lock,
+  LogOut,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Sliders,
   Unlock,
 } from "lucide-react";
+import { StaffAuthGate } from "../../components/StaffAuthGate";
 import { ThemeToggleButton } from "../../components/ThemeToggleButton";
 import { useFeatureFlags } from "../../contexts/FeatureFlagsContext";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
@@ -27,6 +30,16 @@ import {
   recordAuthFailure,
   verifyPasscodeHash,
 } from "../../services/securityService";
+import {
+  fetchActiveStaffMembership,
+  getCurrentStaffAuthUser,
+  signOutStaff,
+  subscribeToStaffAuthChanges,
+} from "../../services/supabaseAuthService";
+import {
+  canRoleAccessPortal,
+  type StaffMembership,
+} from "../../services/supabaseStaffHelpers";
 import type { FeatureFlagKey } from "../../types/hotel";
 
 const FLAG_DEFINITIONS: Array<{
@@ -83,13 +96,88 @@ const FLAG_DEFINITIONS: Array<{
 
 export function SuperAdminPage() {
   const { flags, toggleFlag } = useFeatureFlags();
-  const { state, resetDemoData } = useHotelStore();
-  const { lang, setLang, loc } = useLanguage();
+  const {
+    state,
+    dataMode,
+    hotelId,
+    retryCatalogLoad,
+    resetDemoData,
+    setActiveStaffRole,
+    clearStaffOperationalState,
+  } = useHotelStore();
+  const isSupabaseMode = dataMode === "supabase";
+  const { lang, setLang, loc, t } = useLanguage();
   const isAr = lang === "ar";
 
-  const [unlocked, setUnlocked] = useState(() => hasValidSession("super_admin"));
+  // Supabase Auth state (used strictly when dataMode === "supabase")
+  const [authChecking, setAuthChecking] = useState<boolean>(isSupabaseMode);
+  const [authUserId, setAuthUserId] = useState<string | null>(null);
+  const [membership, setMembership] = useState<StaffMembership | null>(null);
+
+  // Local Demo Passcode state (used strictly when dataMode === "local")
+  const [localUnlocked, setLocalUnlocked] = useState(
+    () => !isSupabaseMode && hasValidSession("super_admin")
+  );
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState("");
+
+  const resolveSupabaseUser = useCallback(
+    async (userId: string | null, email?: string) => {
+      if (!isSupabaseMode) return;
+      if (!userId) {
+        setAuthUserId(null);
+        setMembership(null);
+        clearStaffOperationalState();
+        setAuthChecking(false);
+        return;
+      }
+      setAuthChecking(true);
+      setAuthUserId(userId);
+      try {
+        const activeMembership = await fetchActiveStaffMembership(
+          userId,
+          hotelId,
+          email
+        );
+        setMembership(activeMembership);
+        setActiveStaffRole(activeMembership?.role ?? null);
+      } catch {
+        setMembership(null);
+        setActiveStaffRole(null);
+      } finally {
+        setAuthChecking(false);
+      }
+    },
+    [isSupabaseMode, hotelId, clearStaffOperationalState, setActiveStaffRole]
+  );
+
+  useEffect(() => {
+    if (!isSupabaseMode) return;
+    let active = true;
+
+    void getCurrentStaffAuthUser().then((user) => {
+      if (!active) return;
+      void resolveSupabaseUser(user?.id ?? null, user?.email);
+    });
+
+    const unsub = subscribeToStaffAuthChanges((user) => {
+      if (!active) return;
+      void resolveSupabaseUser(user?.id ?? null, user?.email);
+    });
+
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [isSupabaseMode, resolveSupabaseUser]);
+
+  const unlocked = isSupabaseMode
+    ? Boolean(
+        authUserId &&
+          membership &&
+          canRoleAccessPortal(membership.role, "super_admin")
+      )
+    : localUnlocked;
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,7 +198,7 @@ export function SuperAdminPage() {
     if (ok) {
       clearAuthFailures("super_admin");
       createTimedSession("super_admin");
-      setUnlocked(true);
+      setLocalUnlocked(true);
       setPasscode("");
       setError("");
     } else {
@@ -127,7 +215,36 @@ export function SuperAdminPage() {
     }
   };
 
-  if (!unlocked) {
+  if (isSupabaseMode && !unlocked) {
+    return (
+      <StaffAuthGate
+        targetPortal="super_admin"
+        title={isAr ? "لوحة مالك المنصة (Super Admin)" : "Platform Super Admin"}
+        subtitle={
+          isAr
+            ? "تسجيل دخول مالك المنصة لإدارة الوحدات والميزات المركزية عبر Supabase Auth."
+            : "Platform owner sign-in for central Feature Flags managed via Supabase Auth."
+        }
+        logoText={state.settings.logoText}
+        hotelName={loc(state.settings.hotelName)}
+        checking={authChecking}
+        membership={membership}
+        hasAuthUser={Boolean(authUserId)}
+        onAuthenticated={() => {
+          void getCurrentStaffAuthUser().then((user) => {
+            void resolveSupabaseUser(user?.id ?? null, user?.email);
+          });
+        }}
+        onSignedOut={() => {
+          setAuthUserId(null);
+          setMembership(null);
+          clearStaffOperationalState();
+        }}
+      />
+    );
+  }
+
+  if (!isSupabaseMode && !unlocked) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] p-4 pb-24">
         <div className="surface-card squircle-lg w-full max-w-md p-6 sm:p-8">
@@ -218,25 +335,54 @@ export function SuperAdminPage() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={resetDemoData}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--accent-soft)]"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>{isAr ? "إعادة ضبط البيانات" : "Reset Demo"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                clearTimedSession("super_admin");
-                setUnlocked(false);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 py-1.5 text-xs font-semibold"
-            >
-              <Lock className="h-3.5 w-3.5" />
-              <span>{isAr ? "قفل" : "Lock"}</span>
-            </button>
+            {isSupabaseMode ? (
+              <>
+                <button
+                  type="button"
+                  onClick={retryCatalogLoad}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--accent-soft)]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>{isAr ? "تحديث الكتالوج" : "Refresh"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void signOutStaff().finally(() => {
+                      setAuthUserId(null);
+                      setMembership(null);
+                      clearStaffOperationalState();
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 py-1.5 text-xs font-semibold"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>{t("staffAuth.signOut")}</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={resetDemoData}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--accent-soft)]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>{isAr ? "إعادة ضبط البيانات" : "Reset Demo"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearTimedSession("super_admin");
+                    setLocalUnlocked(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] px-3 py-1.5 text-xs font-semibold"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>{isAr ? "قفل" : "Lock"}</span>
+                </button>
+              </>
+            )}
             <ThemeToggleButton compact />
             <button
               type="button"
