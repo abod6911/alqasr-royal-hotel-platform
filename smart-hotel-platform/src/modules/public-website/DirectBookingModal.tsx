@@ -1,7 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, CreditCard, ShieldCheck, Tag, X } from "lucide-react";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { generateIdempotencyKey } from "../../services/guestSessionStorage";
+import { classifySupabaseGuestError } from "../../services/supabaseGuestMappers";
+import { createDirectBookingRemote } from "../../services/supabaseGuestService";
 import type { RoomCategory } from "../../types/hotel";
 import {
   PAYMENT_GATEWAYS,
@@ -29,8 +32,9 @@ export function DirectBookingModal({
   initialGuests,
   onClose,
 }: DirectBookingModalProps) {
-  const { state, createDirectBooking } = useHotelStore();
-  const { loc, lang } = useLanguage();
+  const { state, dataMode, hotelSlug, createDirectBooking } = useHotelStore();
+  const isSupabaseMode = dataMode === "supabase";
+  const { loc, t, lang } = useLanguage();
   const isAr = lang === "ar";
 
   const [checkIn, setCheckIn] = useState(initialCheckIn);
@@ -46,14 +50,26 @@ export function DirectBookingModal({
     text: string;
   } | null>(null);
   const [dateError, setDateError] = useState("");
+  const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [policyAccepted, setPolicyAccepted] = useState(false);
   const [provider, setProvider] = useState<PaymentGatewayProvider>("moyasar");
+  const bookingIdempotencyRef = useRef<string>(generateIdempotencyKey("bk"));
   const [confirmedRef, setConfirmedRef] = useState<{
     ref: string;
-    room: string;
+    room?: string;
     total: number;
+    pendingPayment?: boolean;
   } | null>(null);
+
+  useEffect(() => {
+    bookingIdempotencyRef.current = generateIdempotencyKey("bk");
+    setConfirmedRef(null);
+    setSubmitError("");
+    setDateError("");
+    setPolicyAccepted(false);
+    setSubmitting(false);
+  }, [category?.id]);
 
   const availableRooms = useMemo(() => {
     if (!category) return [];
@@ -103,7 +119,8 @@ export function DirectBookingModal({
 
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || !policyAccepted || availableRooms.length === 0) return;
+    if (submitting || !policyAccepted) return;
+    if (!isSupabaseMode && availableRooms.length === 0) return;
 
     const startMs = new Date(checkIn).getTime();
     const endMs = new Date(checkOut).getTime();
@@ -116,9 +133,34 @@ export function DirectBookingModal({
       return;
     }
     setDateError("");
+    setSubmitError("");
     setSubmitting(true);
 
     try {
+      if (isSupabaseMode) {
+        const result = await createDirectBookingRemote({
+          hotelSlug,
+          categoryId: category.id,
+          guestName: guestName.trim(),
+          guestEmail: guestEmail.trim(),
+          guestPhone: guestPhone.trim(),
+          checkInDate: checkIn,
+          checkOutDate: checkOut,
+          guestsCount,
+          paymentProvider: provider,
+          promoCode: appliedPromo || undefined,
+          policyAccepted: true,
+          idempotencyKey: bookingIdempotencyRef.current,
+        });
+
+        setConfirmedRef({
+          ref: result.booking_ref,
+          total: result.total_amount,
+          pendingPayment: result.payment_status === "pending_payment",
+        });
+        return;
+      }
+
       const assignedRoom = availableRooms[0];
       const payment = await processModularPayment(provider, totalAmount);
 
@@ -147,6 +189,32 @@ export function DirectBookingModal({
         room: assignedRoom.roomNumber,
         total: totalAmount,
       });
+    } catch (err) {
+      const classified = classifySupabaseGuestError(err);
+      switch (classified.code) {
+        case "booking_disabled":
+          setSubmitError(t("booking.disabledError"));
+          break;
+        case "invalid_dates":
+          setDateError(
+            isAr
+              ? "يجب أن يكون تاريخ المغادرة بعد تاريخ الوصول."
+              : "Check-out date must be after check-in date."
+          );
+          break;
+        case "room_overlap":
+          setSubmitError(t("booking.overlapError"));
+          break;
+        case "invalid_guests":
+          setSubmitError(t("booking.invalidGuestsError"));
+          break;
+        case "network":
+          setSubmitError(t("supabase.catalogErrorDesc"));
+          break;
+        default:
+          setSubmitError(t("booking.genericError"));
+          break;
+      }
     } finally {
       setSubmitting(false);
     }
@@ -183,10 +251,19 @@ export function DirectBookingModal({
               {isAr ? "تم تأكيد الحجز المباشر!" : "Direct Booking Confirmed!"}
             </h4>
             <p className="text-xs text-[var(--text-secondary)]">
-              {isAr
-                ? `مرجع الحجز ${confirmedRef.ref} • تم تخصيص الغرفة #${confirmedRef.room} وتحديث لوحة الإدارة فوراً.`
-                : `Ref ${confirmedRef.ref} • Room #${confirmedRef.room} assigned and synced live to Admin Dashboard.`}
+              {confirmedRef.room
+                ? isAr
+                  ? `مرجع الحجز ${confirmedRef.ref} • تم تخصيص الغرفة #${confirmedRef.room} وتحديث لوحة الإدارة فوراً.`
+                  : `Ref ${confirmedRef.ref} • Room #${confirmedRef.room} assigned and synced live to Admin Dashboard.`
+                : isAr
+                ? `مرجع الحجز ${confirmedRef.ref}`
+                : `Booking Ref ${confirmedRef.ref}`}
             </p>
+            {confirmedRef.pendingPayment && (
+              <div className="rounded-[12px] border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
+                {t("booking.pendingNotice")}
+              </div>
+            )}
             <div className="rounded-[16px] bg-[var(--bg-muted)] p-4 font-mono text-sm font-bold">
               {confirmedRef.total.toLocaleString()} {state.settings.currency}
             </div>
@@ -279,6 +356,12 @@ export function DirectBookingModal({
               </p>
             )}
 
+            {submitError && (
+              <p className="rounded-[10px] bg-red-500/12 px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400">
+                {submitError}
+              </p>
+            )}
+
             {/* Promo Code */}
             <div className="space-y-1.5">
               <div className="flex gap-2">
@@ -351,6 +434,11 @@ export function DirectBookingModal({
                   {totalAmount.toLocaleString()} {state.settings.currency}
                 </span>
               </div>
+              {isSupabaseMode && (
+                <p className="pt-1 text-[10px] text-[var(--text-muted)]">
+                  {t("booking.livePricingNote")}
+                </p>
+              )}
             </div>
 
             {/* Modular Payment Gateway Hook */}
@@ -393,10 +481,14 @@ export function DirectBookingModal({
 
             <button
               type="submit"
-              disabled={!policyAccepted || availableRooms.length === 0 || submitting}
+              disabled={
+                !policyAccepted ||
+                (!isSupabaseMode && availableRooms.length === 0) ||
+                submitting
+              }
               className="btn-primary w-full rounded-[14px] py-3.5 text-sm font-bold disabled:opacity-40"
             >
-              {availableRooms.length === 0
+              {!isSupabaseMode && availableRooms.length === 0
                 ? isAr
                   ? "لا توجد غرف متاحة حالياً"
                   : "Sold Out"

@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Coffee,
   ExternalLink,
+  Loader2,
   MapPin,
   Search,
   Star,
@@ -19,8 +20,10 @@ import type {
   CityGuidePlace,
   CityPlaceCategory,
   FaqItem,
+  GuestRequest,
   HotelEvent,
   HotelSettings,
+  LocalizedText,
 } from "../../types/hotel";
 import { QiblaCompassCard } from "./QiblaCompassCard";
 
@@ -30,6 +33,11 @@ interface ConciergeInfoTabProps {
   events: HotelEvent[];
   faqs: FaqItem[];
   cityGuide: CityGuidePlace[];
+  requestsOverride?: GuestRequest[];
+  onSubmitEventAsync?: (input: {
+    title: LocalizedText;
+    originalText: string;
+  }) => Promise<{ ok: boolean; errorMessage?: string }>;
   onFeedback: (msg: string, kind?: "success" | "error") => void;
   onOpenBuffet: () => void;
 }
@@ -63,6 +71,8 @@ export function ConciergeInfoTab({
   events,
   faqs,
   cityGuide,
+  requestsOverride,
+  onSubmitEventAsync,
   onFeedback,
   onOpenBuffet,
 }: ConciergeInfoTabProps) {
@@ -74,10 +84,13 @@ export function ConciergeInfoTab({
   const [openFaqId, setOpenFaqId] = useState<string | null>(faqs[0]?.id ?? null);
   const [cityFilter, setCityFilter] = useState<CityPlaceCategory | "all">("all");
   const [reservedEventIds, setReservedEventIds] = useState<Record<string, boolean>>({});
+  const [reservingEventId, setReservingEventId] = useState<string | null>(null);
+
+  const sourceRequests = requestsOverride ?? state.requests;
 
   const persistedReservedIds = useMemo(() => {
     const matched = new Set<string>();
-    const roomMsgs = state.requests.filter(
+    const roomMsgs = sourceRequests.filter(
       (r) =>
         r.roomNumber === roomNumber &&
         r.kind === "concierge_message" &&
@@ -95,7 +108,7 @@ export function ConciergeInfoTab({
       }
     }
     return matched;
-  }, [state.requests, roomNumber, events]);
+  }, [sourceRequests, roomNumber, events]);
 
   const safeReviewUrl = useMemo(
     () => sanitizeSafeUrl(settings.externalReviewLink),
@@ -118,19 +131,39 @@ export function ConciergeInfoTab({
     );
   }, [cityGuide, cityFilter]);
 
-  const handleReserveEvent = (ev: HotelEvent) => {
+  const handleReserveEvent = async (ev: HotelEvent) => {
+    if (reservingEventId) return;
+    const title: LocalizedText = {
+      ar: `حجز فعالية: ${ev.title.ar}`,
+      en: `Event Booking: ${ev.title.en}`,
+      fr: `Réservation : ${ev.title.fr ?? ev.title.en}`,
+      tr: `Etkinlik: ${ev.title.tr ?? ev.title.en}`,
+    };
+    const originalText = `${loc(ev.title)} (${ev.timeLabel})`;
+
+    if (onSubmitEventAsync) {
+      setReservingEventId(ev.id);
+      try {
+        const res = await onSubmitEventAsync({ title, originalText });
+        if (!res.ok) {
+          onFeedback(res.errorMessage || t("guest.requestFailed"), "error");
+          return;
+        }
+        setReservedEventIds((prev) => ({ ...prev, [ev.id]: true }));
+        onFeedback(`${t("requests.sentTo")} ${t("dept.reception")}`, "success");
+      } finally {
+        setReservingEventId(null);
+      }
+      return;
+    }
+
     const outcome = submitRequest({
       roomNumber,
       kind: "concierge_message",
       department: "reception",
-      title: {
-        ar: `حجز فعالية: ${ev.title.ar}`,
-        en: `Event Booking: ${ev.title.en}`,
-        fr: `Réservation : ${ev.title.fr ?? ev.title.en}`,
-        tr: `Etkinlik: ${ev.title.tr ?? ev.title.en}`,
-      },
+      title,
       originalLang: lang,
-      originalText: `${loc(ev.title)} (${ev.timeLabel})`,
+      originalText,
     });
     if (!outcome.ok) {
       if (outcome.errorCode === "rate_limit_burst") {
@@ -264,15 +297,17 @@ export function ConciergeInfoTab({
                     <motion.button
                       type="button"
                       whileTap={{ scale: 0.93 }}
-                      disabled={reserved}
+                      disabled={reserved || reservingEventId !== null}
                       onClick={() => handleReserveEvent(ev)}
-                      className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+                      className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-semibold transition disabled:opacity-60 ${
                         reserved
                           ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                           : "btn-primary"
                       }`}
                     >
-                      {reserved ? (
+                      {reservingEventId === ev.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : reserved ? (
                         <span className="inline-flex items-center gap-1">
                           <Check className="h-3 w-3" />
                           {t("concierge.booked")}

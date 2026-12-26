@@ -1,6 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { dataService } from "../services/dataService";
 import {
+  getActiveHotelSlug,
+  isSupabaseConfigured,
+} from "../services/supabaseClient";
+import { createEmptySupabaseShellState } from "../services/supabaseGuestMappers";
+import { fetchPublicHotelCatalog } from "../services/supabaseGuestService";
+import {
   checkRequestRateLimit,
   clearRateLimitsForDemo,
   isValidHexColor,
@@ -55,8 +61,16 @@ export type SubmitRequestOutcome =
       retryAfterSeconds?: number;
     };
 
+export type DataMode = "local" | "supabase";
+
 interface HotelStoreContextValue {
   state: HotelPlatformState;
+  dataMode: DataMode;
+  hotelSlug: string;
+  hotelId: string | null;
+  catalogLoading: boolean;
+  catalogError: string | null;
+  retryCatalogLoad: () => void;
   submitRequest: (input: SubmitRequestInput) => SubmitRequestOutcome;
   updateRequestStatus: (requestId: string, status: RequestStatus) => void;
   setRoomStatus: (roomNumber: string, status: RoomStatus, notes?: string) => void;
@@ -104,27 +118,85 @@ function applyDynamicDesignTokens(settings: HotelSettings): void {
 }
 
 export function HotelStoreProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<HotelPlatformState>(() => dataService.loadState());
+  const dataMode: DataMode = isSupabaseConfigured() ? "supabase" : "local";
+  const hotelSlug = getActiveHotelSlug();
+
+  const [state, setState] = useState<HotelPlatformState>(() =>
+    dataMode === "supabase"
+      ? createEmptySupabaseShellState()
+      : dataService.loadState()
+  );
+  const [hotelId, setHotelId] = useState<string | null>(null);
+  const [catalogLoading, setCatalogLoading] = useState<boolean>(
+    dataMode === "supabase"
+  );
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
+
+  const retryCatalogLoad = useCallback(() => {
+    setCatalogAttempt((prev) => prev + 1);
+  }, []);
 
   useEffect(() => {
     applyDynamicDesignTokens(state.settings);
   }, [state.settings]);
 
   useEffect(() => {
+    if (dataMode === "supabase") {
+      let cancelled = false;
+      setCatalogLoading(true);
+      setCatalogError(null);
+
+      fetchPublicHotelCatalog(hotelSlug)
+        .then((catalog) => {
+          if (cancelled) return;
+          setHotelId(catalog.hotelId);
+          setState((prev) => ({
+            ...prev,
+            featureFlags: catalog.featureFlags,
+            settings: catalog.settings,
+            categories: catalog.categories,
+            menu: catalog.menu,
+            upsells: catalog.upsells,
+            events: catalog.events,
+            cityGuide: catalog.cityGuide,
+            faqs: catalog.faqs,
+            lastUpdatedAt: new Date().toISOString(),
+          }));
+          setCatalogLoading(false);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          const message =
+            err instanceof Error ? err.message : "CATALOG_LOAD_FAILED";
+          // Never silently fall back to fake seedData when Supabase is configured
+          setHotelId(null);
+          setCatalogError(message);
+          setCatalogLoading(false);
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
     const unsubscribe = dataService.subscribe((incoming) => {
       setState(incoming);
     });
     return unsubscribe;
-  }, []);
+  }, [dataMode, hotelSlug, catalogAttempt]);
 
   const commit = useCallback(
     (updater: (prev: HotelPlatformState) => HotelPlatformState) => {
       setState((prev) => {
         const next = updater(prev);
+        if (dataMode === "supabase") {
+          return next;
+        }
         return dataService.saveState(next, true);
       });
     },
-    []
+    [dataMode]
   );
 
   const submitRequest = useCallback(
@@ -519,15 +591,25 @@ export function HotelStoreProvider({ children }: { children: React.ReactNode }) 
   );
 
   const resetDemoData = useCallback(() => {
+    if (dataMode === "supabase") {
+      retryCatalogLoad();
+      return;
+    }
     clearRateLimitsForDemo();
     const fresh = dataService.resetDemoState();
     setState(fresh);
-  }, []);
+  }, [dataMode, retryCatalogLoad]);
 
   return (
     <HotelStoreContext.Provider
       value={{
         state,
+        dataMode,
+        hotelSlug,
+        hotelId,
+        catalogLoading,
+        catalogError,
+        retryCatalogLoad,
         submitRequest,
         updateRequestStatus,
         setRoomStatus,

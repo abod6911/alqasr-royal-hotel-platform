@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Lock, ShieldAlert, X } from "lucide-react";
+import { Loader2, Lock, ShieldAlert, X } from "lucide-react";
 import { useFeatureFlags } from "../../contexts/FeatureFlagsContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import {
@@ -11,33 +11,73 @@ import {
 import type { Room } from "../../types/hotel";
 
 interface RoomPinModalProps {
-  room: Room;
+  room?: Room | null;
+  roomNumber?: string;
+  mode?: "local" | "supabase";
+  notice?: string;
+  canClose?: boolean;
   open: boolean;
   onClose: () => void;
   onVerified: () => void;
+  onVerifyPinAsync?: (pin: string) => Promise<{ ok: boolean; errorMessage?: string }>;
 }
 
 export function RoomPinModal({
   room,
+  roomNumber,
+  mode = "local",
+  notice,
+  canClose = true,
   open,
   onClose,
   onVerified,
+  onVerifyPinAsync,
 }: RoomPinModalProps) {
   const { t } = useLanguage();
   const { isEnabled } = useFeatureFlags();
-  const showDemoHint = isEnabled("enableDemoBar");
+  const isSupabaseMode = mode === "supabase" || Boolean(onVerifyPinAsync);
+  const showDemoHint = !isSupabaseMode && isEnabled("enableDemoBar") && Boolean(room);
+  const displayRoomNumber = room?.roomNumber ?? roomNumber ?? "";
+  const maxLen = isSupabaseMode ? 8 : 4;
+  const minLen = 4;
+
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) {
       setCode("");
       setError("");
+      setSubmitting(false);
     }
-  }, [open, room.roomNumber]);
+  }, [open, displayRoomNumber]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    const trimmed = code.trim();
+    if (trimmed.length < minLen) return;
+
+    if (onVerifyPinAsync) {
+      setError("");
+      setSubmitting(true);
+      try {
+        const result = await onVerifyPinAsync(trimmed);
+        if (result.ok) {
+          setCode("");
+          setError("");
+          onVerified();
+        } else {
+          setError(result.errorMessage || t("security.pinWrong"));
+        }
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    if (!room) return;
     const lock = checkAuthLockout("room_pin");
     if (lock.locked) {
       setError(
@@ -46,7 +86,6 @@ export function RoomPinModal({
       return;
     }
 
-    const trimmed = code.trim();
     const matchesPin = trimmed === room.pinCode;
     const matchesPhone = Boolean(
       room.guestPhoneLast4 && trimmed === room.guestPhoneLast4
@@ -95,32 +134,44 @@ export function RoomPinModal({
                     {t("security.pinTitle")}
                   </h3>
                   <p className="text-xs text-[var(--text-muted)]">
-                    {t("common.room")} #{room.roomNumber}
+                    {t("common.room")} #{displayRoomNumber}
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-full p-2 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              {canClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-full p-2 text-[var(--text-muted)] hover:bg-[var(--accent-soft)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
+
+            {notice && (
+              <div className="mt-3 rounded-[12px] border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+                {notice}
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-3">
               <input
                 type="password"
                 inputMode="numeric"
-                maxLength={4}
+                maxLength={maxLen}
                 value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-                placeholder="••••"
+                onChange={(e) => {
+                  setCode(e.target.value.replace(/\D/g, ""));
+                  if (error) setError("");
+                }}
+                placeholder={isSupabaseMode ? "••••••" : "••••"}
                 autoFocus
-                className="w-full rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-3 text-center font-mono text-2xl tracking-[0.5em] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)]"
+                disabled={submitting}
+                className="w-full rounded-[14px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-3 text-center font-mono text-2xl tracking-[0.45em] text-[var(--text-primary)] outline-none focus:border-[var(--accent-primary)] disabled:opacity-60"
               />
 
-              {showDemoHint && (
+              {showDemoHint && room && (
                 <p className="text-center text-[11px] text-[var(--text-muted)]">
                   PIN: {room.pinCode}
                   {room.guestPhoneLast4 ? ` / ${room.guestPhoneLast4}` : ""}
@@ -137,10 +188,11 @@ export function RoomPinModal({
               <motion.button
                 type="submit"
                 whileTap={{ scale: 0.96 }}
-                disabled={code.length !== 4}
-                className="btn-primary w-full rounded-[14px] py-3 text-sm font-semibold disabled:opacity-40"
+                disabled={code.length < minLen || submitting}
+                className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[14px] py-3 text-sm font-semibold disabled:opacity-40"
               >
-                {t("common.confirm")}
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>{t("common.confirm")}</span>
               </motion.button>
             </form>
           </motion.div>

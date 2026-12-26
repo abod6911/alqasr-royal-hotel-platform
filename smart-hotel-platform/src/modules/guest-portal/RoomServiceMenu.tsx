@@ -1,6 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { AlertTriangle, Coffee, Minus, Plus, ShoppingBag, Utensils, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Coffee,
+  Loader2,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Utensils,
+  X,
+} from "lucide-react";
 import { useLanguage } from "../../contexts/LanguageContext";
 import type {
   HotelSettings,
@@ -25,7 +34,7 @@ interface RoomServiceMenuProps {
     lines: OrderCartLine[],
     total: number,
     buffetBooking?: BuffetCartRequest | null
-  ) => boolean;
+  ) => boolean | Promise<boolean>;
 }
 
 interface FlyingParticle {
@@ -69,6 +78,7 @@ export function RoomServiceMenu({
   const [cart, setCart] = useState<Record<string, { qty: number; notes: string }>>({});
   const [cartOpen, setCartOpen] = useState(false);
   const [fakeOrderAck, setFakeOrderAck] = useState(false);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
 
   // Buffet inline selection state
   const [buffetMode, setBuffetMode] = useState<"table" | "in_room">("table");
@@ -211,15 +221,20 @@ export function RoomServiceMenu({
     });
   };
 
-  const handleCheckout = () => {
-    if (totalCount === 0 || !fakeOrderAck) return;
-    const accepted = onPlaceOrder(cartLines, totalAmount, buffetInCart);
-    if (accepted) {
-      setCart({});
-      setBuffetInCart(null);
-      setBuffetNote("");
-      setFakeOrderAck(false);
-      setCartOpen(false);
+  const handleCheckout = async () => {
+    if (totalCount === 0 || !fakeOrderAck || submittingOrder) return;
+    setSubmittingOrder(true);
+    try {
+      const accepted = await onPlaceOrder(cartLines, totalAmount, buffetInCart);
+      if (accepted) {
+        setCart({});
+        setBuffetInCart(null);
+        setBuffetNote("");
+        setFakeOrderAck(false);
+        setCartOpen(false);
+      }
+    } finally {
+      setSubmittingOrder(false);
     }
   };
 
@@ -668,11 +683,12 @@ export function RoomServiceMenu({
               <motion.button
                 type="button"
                 whileTap={{ scale: 0.97 }}
-                disabled={!fakeOrderAck}
+                disabled={!fakeOrderAck || submittingOrder}
                 onClick={handleCheckout}
-                className="btn-primary mt-4 w-full rounded-[16px] py-3.5 text-sm font-bold disabled:opacity-40"
+                className="btn-primary mt-4 inline-flex w-full items-center justify-center gap-2 rounded-[16px] py-3.5 text-sm font-bold disabled:opacity-40"
               >
-                {t("dining.placeOrder")}
+                {submittingOrder && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>{t("dining.placeOrder")}</span>
               </motion.button>
             </motion.div>
           </motion.div>

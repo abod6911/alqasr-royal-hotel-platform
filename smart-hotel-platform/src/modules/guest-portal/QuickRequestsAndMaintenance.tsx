@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Bed,
   BedDouble,
@@ -9,6 +9,7 @@ import {
   Droplets,
   Flame,
   Lightbulb,
+  Loader2,
   MoonStar,
   Shirt,
   Tv,
@@ -17,12 +18,32 @@ import {
 } from "lucide-react";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
+import { MAX_MAINTENANCE_PHOTO_BYTES } from "../../services/supabaseGuestService";
 import type { LocalizedText, RequestDepartment, Room } from "../../types/hotel";
+
+export interface AsyncGuestRequestPayload {
+  kind: "quick_request" | "maintenance";
+  department: RequestDepartment;
+  title: LocalizedText;
+  originalText: string;
+  maintenanceCategory?: "ac" | "lighting" | "plumbing" | "tv_wifi" | "other";
+  photoPath?: string;
+}
 
 interface QuickRequestsAndMaintenanceProps {
   room: Room;
   mode?: "all" | "services" | "maintenance";
   onFeedback: (msg: string, kind?: "success" | "error") => void;
+  onSubmitRequestAsync?: (
+    payload: AsyncGuestRequestPayload
+  ) => Promise<{ ok: boolean; errorMessage?: string }>;
+  onToggleDndAsync?: (
+    nextDnd: boolean
+  ) => Promise<{ ok: boolean; errorMessage?: string }>;
+  onUploadPhotoAsync?: (
+    blob: Blob,
+    contentType: string
+  ) => Promise<{ ok: true; path: string } | { ok: false; errorMessage: string }>;
 }
 
 const QUICK_AMENITIES: Array<{
@@ -114,25 +135,130 @@ async function compressPhotoToDataUrl(file: File): Promise<string> {
   });
 }
 
+async function compressPhotoToBlob(
+  file: File
+): Promise<{ blob: Blob; contentType: string }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 1200;
+        const ratio = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * ratio);
+        canvas.height = Math.round(img.height * ratio);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve({
+            blob: file,
+            contentType: file.type || "image/jpeg",
+          });
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error("IMAGE_COMPRESS_FAILED"));
+              return;
+            }
+            resolve({ blob, contentType: "image/jpeg" });
+          },
+          "image/jpeg",
+          0.78
+        );
+      };
+      img.onerror = reject;
+      img.src = String(reader.result);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 export function QuickRequestsAndMaintenance({
   room,
   mode = "all",
   onFeedback,
+  onSubmitRequestAsync,
+  onToggleDndAsync,
+  onUploadPhotoAsync,
 }: QuickRequestsAndMaintenanceProps) {
   const { submitRequest, toggleRoomDnd } = useHotelStore();
   const { t, loc, lang } = useLanguage();
   const isAr = lang === "ar";
+  const isRemoteUpload = Boolean(onUploadPhotoAsync);
 
   const [justRequestedId, setJustRequestedId] = useState<string | null>(null);
+  const [submittingQuickId, setSubmittingQuickId] = useState<string | null>(null);
   const [maintCategory, setMaintCategory] = useState<
     "ac" | "lighting" | "plumbing" | "tv_wifi" | "other"
   >("ac");
   const [maintNote, setMaintNote] = useState("");
   const [photoDataUrl, setPhotoDataUrl] = useState<string | undefined>(undefined);
+  const [photoBlobInfo, setPhotoBlobInfo] = useState<{
+    blob: Blob;
+    contentType: string;
+    previewUrl: string;
+  } | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [submittingMaint, setSubmittingMaint] = useState(false);
+  const [dndBusy, setDndBusy] = useState(false);
+  const [optimisticDnd, setOptimisticDnd] = useState<boolean | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
 
-  const isDnd = room.status === "do_not_disturb";
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+  }, []);
 
-  const handleQuickAmenity = (item: (typeof QUICK_AMENITIES)[number]) => {
+  const clearRemotePhoto = () => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setPhotoBlobInfo(null);
+  };
+
+  const serverDnd = room.status === "do_not_disturb";
+  const isDnd = optimisticDnd !== null ? optimisticDnd : serverDnd;
+
+  useEffect(() => {
+    if (optimisticDnd !== null && optimisticDnd === serverDnd) {
+      setOptimisticDnd(null);
+    }
+  }, [serverDnd, optimisticDnd]);
+
+  const handleQuickAmenity = async (item: (typeof QUICK_AMENITIES)[number]) => {
+    if (submittingQuickId) return;
+
+    if (onSubmitRequestAsync) {
+      setSubmittingQuickId(item.id);
+      try {
+        const result = await onSubmitRequestAsync({
+          kind: "quick_request",
+          department: item.department,
+          title: item.title,
+          originalText: loc(item.title),
+        });
+        if (!result.ok) {
+          onFeedback(result.errorMessage || t("guest.requestFailed"), "error");
+          return;
+        }
+        setJustRequestedId(item.id);
+        window.setTimeout(() => setJustRequestedId(null), 1600);
+        onFeedback(`${t("requests.sentTo")} ${t(`dept.${item.department}`)}`, "success");
+      } finally {
+        setSubmittingQuickId(null);
+      }
+      return;
+    }
+
     const outcome = submitRequest({
       roomNumber: room.roomNumber,
       kind: "quick_request",
@@ -163,14 +289,57 @@ export function QuickRequestsAndMaintenance({
     onFeedback(`${t("requests.sentTo")} ${t(`dept.${item.department}`)}`, "success");
   };
 
-  const handleDndToggle = () => {
+  const handleDndToggle = async () => {
+    if (dndBusy) return;
+    const nextDnd = !isDnd;
+
+    if (onToggleDndAsync) {
+      setOptimisticDnd(nextDnd);
+      setDndBusy(true);
+      try {
+        const res = await onToggleDndAsync(nextDnd);
+        if (!res.ok) {
+          setOptimisticDnd(null);
+          onFeedback(res.errorMessage || t("guest.dndFailed"), "error");
+          return;
+        }
+        onFeedback(nextDnd ? t("requests.dndOnToast") : t("requests.dndOffToast"), "success");
+      } finally {
+        setDndBusy(false);
+      }
+      return;
+    }
+
     toggleRoomDnd(room.roomNumber);
-    onFeedback(!isDnd ? t("requests.dndOnToast") : t("requests.dndOffToast"), "success");
+    onFeedback(nextDnd ? t("requests.dndOnToast") : t("requests.dndOffToast"), "success");
   };
 
   const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+
+    if (isRemoteUpload) {
+      try {
+        const compressed = await compressPhotoToBlob(file);
+        if (compressed.blob.size > MAX_MAINTENANCE_PHOTO_BYTES) {
+          onFeedback(t("guest.photoTooLarge"), "error");
+          return;
+        }
+        clearRemotePhoto();
+        const previewUrl = URL.createObjectURL(compressed.blob);
+        previewUrlRef.current = previewUrl;
+        setPhotoBlobInfo({
+          blob: compressed.blob,
+          contentType: compressed.contentType,
+          previewUrl,
+        });
+      } catch {
+        onFeedback(t("guest.photoUploadFailed"), "error");
+      }
+      return;
+    }
+
     try {
       const compressed = await compressPhotoToDataUrl(file);
       setPhotoDataUrl(compressed);
@@ -179,25 +348,72 @@ export function QuickRequestsAndMaintenance({
     }
   };
 
-  const handleMaintSubmit = (e: React.FormEvent) => {
+  const handleMaintSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingMaint || uploadingPhoto) return;
+
     const catMeta = MAINT_CATEGORIES.find((c) => c.key === maintCategory)!;
     const text =
       maintNote.trim() ||
       (isAr
         ? `بلاغ صيانة بخصوص: ${loc(catMeta.label)}`
         : `Maintenance issue: ${loc(catMeta.label)}`);
+    const title: LocalizedText = {
+      ar: `صيانة: ${catMeta.label.ar}`,
+      en: `Maintenance: ${catMeta.label.en}`,
+      fr: `Maintenance : ${catMeta.label.fr ?? catMeta.label.en}`,
+      tr: `Teknik: ${catMeta.label.tr ?? catMeta.label.en}`,
+    };
+
+    if (onSubmitRequestAsync) {
+      setSubmittingMaint(true);
+      try {
+        let photoPath: string | undefined;
+        if (photoBlobInfo && onUploadPhotoAsync) {
+          setUploadingPhoto(true);
+          try {
+            const uploadRes = await onUploadPhotoAsync(
+              photoBlobInfo.blob,
+              photoBlobInfo.contentType
+            );
+            if (!uploadRes.ok) {
+              onFeedback(uploadRes.errorMessage || t("guest.photoUploadFailed"), "error");
+              return;
+            }
+            photoPath = uploadRes.path;
+          } finally {
+            setUploadingPhoto(false);
+          }
+        }
+
+        const result = await onSubmitRequestAsync({
+          kind: "maintenance",
+          department: "maintenance",
+          title,
+          originalText: text,
+          maintenanceCategory: maintCategory,
+          photoPath,
+        });
+
+        if (!result.ok) {
+          onFeedback(result.errorMessage || t("guest.requestFailed"), "error");
+          return;
+        }
+
+        setMaintNote("");
+        clearRemotePhoto();
+        onFeedback(`${t("requests.sentTo")} ${t("dept.maintenance")}`, "success");
+      } finally {
+        setSubmittingMaint(false);
+      }
+      return;
+    }
 
     const outcome = submitRequest({
       roomNumber: room.roomNumber,
       kind: "maintenance",
       department: "maintenance",
-      title: {
-        ar: `صيانة: ${catMeta.label.ar}`,
-        en: `Maintenance: ${catMeta.label.en}`,
-        fr: `Maintenance : ${catMeta.label.fr ?? catMeta.label.en}`,
-        tr: `Teknik: ${catMeta.label.tr ?? catMeta.label.en}`,
-      },
+      title,
       originalLang: lang,
       originalText: text,
       maintenanceCategory: maintCategory,
@@ -226,6 +442,8 @@ export function QuickRequestsAndMaintenance({
     setPhotoDataUrl(undefined);
     onFeedback(`${t("requests.sentTo")} ${t("dept.maintenance")}`, "success");
   };
+
+  const activePreviewUrl = isRemoteUpload ? photoBlobInfo?.previewUrl : photoDataUrl;
 
   const showServices = mode === "all" || mode === "services";
   const showMaintenance = mode === "all" || mode === "maintenance";
@@ -258,8 +476,9 @@ export function QuickRequestsAndMaintenance({
                 type="button"
                 role="switch"
                 aria-checked={isDnd}
+                disabled={dndBusy}
                 onClick={handleDndToggle}
-                className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition ${
+                className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full p-1 transition disabled:opacity-60 ${
                   isDnd ? "bg-rose-500" : "bg-[var(--border-strong)]"
                 }`}
               >
@@ -287,14 +506,21 @@ export function QuickRequestsAndMaintenance({
                   <button
                     key={item.id}
                     type="button"
+                    disabled={submittingQuickId !== null}
                     onClick={() => handleQuickAmenity(item)}
-                    className={`flex min-h-[86px] flex-col items-center justify-center gap-2 rounded-[16px] border p-3 text-center transition active:scale-95 ${
+                    className={`flex min-h-[86px] flex-col items-center justify-center gap-2 rounded-[16px] border p-3 text-center transition active:scale-95 disabled:opacity-60 ${
                       done
                         ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                         : "border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
                     }`}
                   >
-                    {done ? <Check className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
+                    {submittingQuickId === item.id ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : done ? (
+                      <Check className="h-5 w-5" />
+                    ) : (
+                      <Icon className="h-5 w-5" />
+                    )}
                     <span className="text-xs font-semibold leading-tight">
                       {loc(item.title)}
                     </span>
@@ -358,17 +584,21 @@ export function QuickRequestsAndMaintenance({
               />
             </label>
 
-            {photoDataUrl && (
+            {activePreviewUrl && (
               <div className="flex items-center gap-2">
                 <img
-                  src={photoDataUrl}
+                  src={activePreviewUrl}
                   alt="Attached maintenance preview"
                   className="h-10 w-10 rounded-[10px] object-cover ring-1 ring-black/10"
                 />
                 <button
                   type="button"
-                  onClick={() => setPhotoDataUrl(undefined)}
-                  className="text-xs font-medium text-red-500"
+                  disabled={submittingMaint || uploadingPhoto}
+                  onClick={() => {
+                    if (isRemoteUpload) clearRemotePhoto();
+                    else setPhotoDataUrl(undefined);
+                  }}
+                  className="text-xs font-medium text-red-500 disabled:opacity-50"
                 >
                   {t("common.delete")}
                 </button>
@@ -378,9 +608,15 @@ export function QuickRequestsAndMaintenance({
 
           <button
             type="submit"
-            className="btn-primary w-full rounded-[14px] py-3 text-sm font-semibold"
+            disabled={submittingMaint || uploadingPhoto}
+            className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[14px] py-3 text-sm font-semibold disabled:opacity-50"
           >
-            {t("requests.maintSubmit")}
+            {(submittingMaint || uploadingPhoto) && (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            )}
+            <span>
+              {uploadingPhoto ? t("guest.uploadingPhoto") : t("requests.maintSubmit")}
+            </span>
           </button>
         </form>
         </section>
