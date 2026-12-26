@@ -34,7 +34,7 @@ CREATE OR REPLACE FUNCTION public.storage_object_hotel_id(object_name text)
 RETURNS uuid
 LANGUAGE plpgsql
 IMMUTABLE
-SET search_path = public
+SET search_path = public, storage
 AS $$
 DECLARE
   v_folder text;

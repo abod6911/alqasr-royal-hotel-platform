@@ -91,6 +91,13 @@ export interface CreateDirectBookingResult {
   payment_status: string;
 }
 
+export interface MaintenanceUploadUrlResponse {
+  path: string;
+  token: string;
+  signedUrl: string;
+  bucket: "maintenance-photos";
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -296,7 +303,6 @@ export interface Database {
           check_out_date: string;
           pin_hash: string;
           token_hash: string;
-          pin_session_token_hash: string | null;
           failed_pin_attempts: number;
           locked_until: string | null;
           is_active: boolean;
@@ -314,7 +320,6 @@ export interface Database {
           check_out_date: string;
           pin_hash: string;
           token_hash: string;
-          pin_session_token_hash?: string | null;
           failed_pin_attempts?: number;
           locked_until?: string | null;
           is_active?: boolean;
@@ -332,13 +337,45 @@ export interface Database {
           check_out_date?: string;
           pin_hash?: string;
           token_hash?: string;
-          pin_session_token_hash?: string | null;
           failed_pin_attempts?: number;
           locked_until?: string | null;
           is_active?: boolean;
           expires_at?: string;
           revoked_at?: string | null;
           created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
+      stay_session_tokens: {
+        Row: {
+          id: string;
+          stay_session_id: string;
+          hotel_id: string;
+          token_hash: string;
+          auth_method: "qr" | "pin";
+          expires_at: string;
+          revoked_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          stay_session_id: string;
+          hotel_id: string;
+          token_hash: string;
+          auth_method: "qr" | "pin";
+          expires_at: string;
+          revoked_at?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          stay_session_id?: string;
+          hotel_id?: string;
+          token_hash?: string;
+          auth_method?: "qr" | "pin";
+          expires_at?: string;
+          revoked_at?: string | null;
           created_at?: string;
         };
         Relationships: [];
@@ -797,6 +834,14 @@ export interface Database {
           p_title: Json;
         };
         Returns: boolean;
+      };
+      validate_guest_stay_token: {
+        Args: {
+          p_hotel_slug: string;
+          p_room_number: string;
+          p_stay_token: string;
+        };
+        Returns: Json;
       };
       verify_guest_stay_pin: {
         Args: {

@@ -15,6 +15,7 @@ ALTER TABLE public.staff_memberships ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.room_categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rooms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.stay_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stay_session_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.guest_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.menu_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.upsell_items ENABLE ROW LEVEL SECURITY;
@@ -329,6 +330,20 @@ CREATE POLICY "stay_sessions_staff_update"
   USING (public.has_hotel_role(hotel_id, ARRAY['super_admin', 'manager', 'reception']))
   WITH CHECK (public.has_hotel_role(hotel_id, ARRAY['super_admin', 'manager', 'reception']));
 
+-- 3.6b public.stay_session_tokens (ZERO anon access — multi-device token registry)
+DROP POLICY IF EXISTS "stay_session_tokens_staff_select" ON public.stay_session_tokens;
+CREATE POLICY "stay_session_tokens_staff_select"
+  ON public.stay_session_tokens FOR SELECT
+  TO authenticated
+  USING (public.has_hotel_role(hotel_id, ARRAY['super_admin', 'manager', 'reception']));
+
+DROP POLICY IF EXISTS "stay_session_tokens_staff_update" ON public.stay_session_tokens;
+CREATE POLICY "stay_session_tokens_staff_update"
+  ON public.stay_session_tokens FOR UPDATE
+  TO authenticated
+  USING (public.has_hotel_role(hotel_id, ARRAY['super_admin', 'manager', 'reception']))
+  WITH CHECK (public.has_hotel_role(hotel_id, ARRAY['super_admin', 'manager', 'reception']));
+
 -- 3.7 public.guest_requests (ZERO direct anon access; strictly department-scoped)
 DROP POLICY IF EXISTS "guest_requests_staff_select" ON public.guest_requests;
 CREATE POLICY "guest_requests_staff_select"
@@ -531,7 +546,132 @@ CREATE POLICY "audit_logs_manager_select"
 -- 4. Production SECURITY DEFINER RPCs
 -- ============================================================================
 
--- 4.1 Verify guest room PIN (with 5-attempt / 15-minute lockout) and mint session token
+-- 4.0 Internal helper: resolve active multi-device stay session (QR master token OR PIN device token)
+CREATE OR REPLACE FUNCTION public.resolve_active_stay_session(
+  p_hotel_slug text,
+  p_room_number text,
+  p_stay_token text
+)
+RETURNS TABLE (
+  hotel_id uuid,
+  room_id uuid,
+  room_number text,
+  room_floor int,
+  room_category_id uuid,
+  room_status text,
+  room_dnd_enabled boolean,
+  stay_session_id uuid,
+  guest_name text,
+  check_in_date date,
+  check_out_date date,
+  expires_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_hotel public.hotels%ROWTYPE;
+  v_room public.rooms%ROWTYPE;
+  v_session public.stay_sessions%ROWTYPE;
+  v_token_hash text;
+BEGIN
+  IF p_stay_token IS NULL OR length(trim(p_stay_token)) < 16 THEN
+    RAISE EXCEPTION 'INVALID_STAY_TOKEN' USING ERRCODE = '28000';
+  END IF;
+
+  v_token_hash := encode(digest(trim(p_stay_token), 'sha256'), 'hex');
+
+  SELECT * INTO v_hotel
+  FROM public.hotels
+  WHERE slug = lower(trim(p_hotel_slug)) AND is_active = true;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'HOTEL_NOT_FOUND' USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT * INTO v_room
+  FROM public.rooms
+  WHERE public.rooms.hotel_id = v_hotel.id
+    AND lower(public.rooms.room_number) = lower(trim(p_room_number));
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'ROOM_NOT_FOUND' USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT s.* INTO v_session
+  FROM public.stay_sessions s
+  WHERE s.hotel_id = v_hotel.id
+    AND s.room_id = v_room.id
+    AND s.is_active = true
+    AND s.revoked_at IS NULL
+    AND s.expires_at > now()
+    AND (
+      s.token_hash = v_token_hash
+      OR EXISTS (
+        SELECT 1
+        FROM public.stay_session_tokens t
+        WHERE t.stay_session_id = s.id
+          AND t.hotel_id = s.hotel_id
+          AND t.token_hash = v_token_hash
+          AND t.revoked_at IS NULL
+          AND t.expires_at > now()
+      )
+    );
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'STAY_SESSION_UNAUTHORIZED_OR_EXPIRED' USING ERRCODE = '28000';
+  END IF;
+
+  RETURN QUERY SELECT
+    v_hotel.id,
+    v_room.id,
+    v_room.room_number,
+    v_room.floor,
+    v_room.category_id,
+    v_room.status,
+    v_room.dnd_enabled,
+    v_session.id,
+    v_session.guest_name,
+    v_session.check_in_date,
+    v_session.check_out_date,
+    v_session.expires_at;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.resolve_active_stay_session(text, text, text) FROM PUBLIC;
+
+-- 4.0b Lightweight validation RPC for Edge Functions (service_role only)
+CREATE OR REPLACE FUNCTION public.validate_guest_stay_token(
+  p_hotel_slug text,
+  p_room_number text,
+  p_stay_token text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, extensions
+AS $$
+DECLARE
+  v_ctx record;
+BEGIN
+  SELECT * INTO v_ctx
+  FROM public.resolve_active_stay_session(p_hotel_slug, p_room_number, p_stay_token);
+
+  RETURN jsonb_build_object(
+    'hotel_id', v_ctx.hotel_id,
+    'room_id', v_ctx.room_id,
+    'room_number', v_ctx.room_number,
+    'stay_session_id', v_ctx.stay_session_id,
+    'expires_at', v_ctx.expires_at
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.validate_guest_stay_token(text, text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.validate_guest_stay_token(text, text, text) TO service_role;
+
+-- 4.1 Verify guest room PIN (5-attempt / 15-min lockout) and issue per-device token
 CREATE OR REPLACE FUNCTION public.verify_guest_stay_pin(
   p_hotel_slug text,
   p_room_number text,
@@ -607,9 +747,36 @@ BEGIN
   UPDATE public.stay_sessions
   SET
     failed_pin_attempts = 0,
-    locked_until = NULL,
-    pin_session_token_hash = v_new_token_hash
+    locked_until = NULL
   WHERE id = v_session.id;
+
+  -- Preserve master QR token and all other verified devices in the same suite
+  INSERT INTO public.stay_session_tokens (
+    stay_session_id,
+    hotel_id,
+    token_hash,
+    auth_method,
+    expires_at
+  ) VALUES (
+    v_session.id,
+    v_hotel.id,
+    v_new_token_hash,
+    'pin',
+    v_session.expires_at
+  );
+
+  -- Cap concurrent active PIN device tokens per stay session to 10 (revoke oldest extras)
+  UPDATE public.stay_session_tokens
+  SET revoked_at = now()
+  WHERE id IN (
+    SELECT id
+    FROM public.stay_session_tokens
+    WHERE stay_session_id = v_session.id
+      AND auth_method = 'pin'
+      AND revoked_at IS NULL
+    ORDER BY created_at DESC
+    OFFSET 10
+  );
 
   SELECT * INTO v_private
   FROM public.hotel_private_config
@@ -652,51 +819,16 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_hotel public.hotels%ROWTYPE;
-  v_room public.rooms%ROWTYPE;
-  v_session public.stay_sessions%ROWTYPE;
+  v_ctx record;
   v_private public.hotel_private_config%ROWTYPE;
-  v_token_hash text;
   v_requests jsonb;
 BEGIN
-  IF p_stay_token IS NULL OR length(trim(p_stay_token)) < 16 THEN
-    RAISE EXCEPTION 'INVALID_STAY_TOKEN' USING ERRCODE = '28000';
-  END IF;
-
-  v_token_hash := encode(digest(trim(p_stay_token), 'sha256'), 'hex');
-
-  SELECT * INTO v_hotel
-  FROM public.hotels
-  WHERE slug = lower(trim(p_hotel_slug)) AND is_active = true;
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'HOTEL_NOT_FOUND' USING ERRCODE = 'P0002';
-  END IF;
-
-  SELECT * INTO v_room
-  FROM public.rooms
-  WHERE hotel_id = v_hotel.id AND lower(room_number) = lower(trim(p_room_number));
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'ROOM_NOT_FOUND' USING ERRCODE = 'P0002';
-  END IF;
-
-  SELECT * INTO v_session
-  FROM public.stay_sessions
-  WHERE hotel_id = v_hotel.id
-    AND room_id = v_room.id
-    AND is_active = true
-    AND revoked_at IS NULL
-    AND expires_at > now()
-    AND (token_hash = v_token_hash OR pin_session_token_hash = v_token_hash);
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'STAY_SESSION_UNAUTHORIZED_OR_EXPIRED' USING ERRCODE = '28000';
-  END IF;
+  SELECT * INTO v_ctx
+  FROM public.resolve_active_stay_session(p_hotel_slug, p_room_number, p_stay_token);
 
   SELECT * INTO v_private
   FROM public.hotel_private_config
-  WHERE hotel_id = v_hotel.id;
+  WHERE hotel_id = v_ctx.hotel_id;
 
   SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.created_at DESC), '[]'::jsonb)
   INTO v_requests
@@ -726,25 +858,25 @@ BEGIN
       created_at,
       updated_at
     FROM public.guest_requests
-    WHERE stay_session_id = v_session.id
+    WHERE stay_session_id = v_ctx.stay_session_id
     ORDER BY created_at DESC
     LIMIT 100
   ) r;
 
   RETURN jsonb_build_object(
-    'stay_session_id', v_session.id,
-    'hotel_id', v_hotel.id,
-    'guest_name', v_session.guest_name,
-    'check_in_date', v_session.check_in_date,
-    'check_out_date', v_session.check_out_date,
-    'expires_at', v_session.expires_at,
+    'stay_session_id', v_ctx.stay_session_id,
+    'hotel_id', v_ctx.hotel_id,
+    'guest_name', v_ctx.guest_name,
+    'check_in_date', v_ctx.check_in_date,
+    'check_out_date', v_ctx.check_out_date,
+    'expires_at', v_ctx.expires_at,
     'room', jsonb_build_object(
-      'id', v_room.id,
-      'room_number', v_room.room_number,
-      'floor', v_room.floor,
-      'category_id', v_room.category_id,
-      'status', v_room.status,
-      'dnd_enabled', v_room.dnd_enabled
+      'id', v_ctx.room_id,
+      'room_number', v_ctx.room_number,
+      'floor', v_ctx.room_floor,
+      'category_id', v_ctx.room_category_id,
+      'status', v_ctx.room_status,
+      'dnd_enabled', v_ctx.room_dnd_enabled
     ),
     'wifi_ssid', coalesce(v_private.wifi_ssid, ''),
     'wifi_password', coalesce(v_private.wifi_password, ''),
@@ -782,55 +914,21 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_hotel public.hotels%ROWTYPE;
-  v_room public.rooms%ROWTYPE;
-  v_session public.stay_sessions%ROWTYPE;
+  v_ctx record;
   v_existing public.guest_requests%ROWTYPE;
   v_inserted public.guest_requests%ROWTYPE;
-  v_token_hash text;
   v_idem text;
 BEGIN
-  IF p_stay_token IS NULL OR length(trim(p_stay_token)) < 16 THEN
-    RAISE EXCEPTION 'INVALID_STAY_TOKEN' USING ERRCODE = '28000';
-  END IF;
+  SELECT * INTO v_ctx
+  FROM public.resolve_active_stay_session(p_hotel_slug, p_room_number, p_stay_token);
 
-  v_token_hash := encode(digest(trim(p_stay_token), 'sha256'), 'hex');
   v_idem := NULLIF(trim(coalesce(p_idempotency_key, '')), '');
-
-  SELECT * INTO v_hotel
-  FROM public.hotels
-  WHERE slug = lower(trim(p_hotel_slug)) AND is_active = true;
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'HOTEL_NOT_FOUND' USING ERRCODE = 'P0002';
-  END IF;
-
-  SELECT * INTO v_room
-  FROM public.rooms
-  WHERE hotel_id = v_hotel.id AND lower(room_number) = lower(trim(p_room_number));
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'ROOM_NOT_FOUND' USING ERRCODE = 'P0002';
-  END IF;
-
-  SELECT * INTO v_session
-  FROM public.stay_sessions
-  WHERE hotel_id = v_hotel.id
-    AND room_id = v_room.id
-    AND is_active = true
-    AND revoked_at IS NULL
-    AND expires_at > now()
-    AND (token_hash = v_token_hash OR pin_session_token_hash = v_token_hash);
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'STAY_SESSION_UNAUTHORIZED_OR_EXPIRED' USING ERRCODE = '28000';
-  END IF;
 
   -- Idempotency check: return existing row on retry
   IF v_idem IS NOT NULL THEN
     SELECT * INTO v_existing
     FROM public.guest_requests
-    WHERE stay_session_id = v_session.id AND idempotency_key = v_idem;
+    WHERE stay_session_id = v_ctx.stay_session_id AND idempotency_key = v_idem;
 
     IF FOUND THEN
       RETURN to_jsonb(v_existing);
@@ -858,10 +956,10 @@ BEGIN
     amount,
     idempotency_key
   ) VALUES (
-    v_hotel.id,
-    v_room.id,
-    v_room.room_number,
-    v_session.id,
+    v_ctx.hotel_id,
+    v_ctx.room_id,
+    v_ctx.room_number,
+    v_ctx.stay_session_id,
     p_kind,
     p_department,
     'received',
@@ -904,45 +1002,11 @@ SECURITY DEFINER
 SET search_path = public, extensions
 AS $$
 DECLARE
-  v_hotel public.hotels%ROWTYPE;
+  v_ctx record;
   v_room public.rooms%ROWTYPE;
-  v_session public.stay_sessions%ROWTYPE;
-  v_token_hash text;
 BEGIN
-  IF p_stay_token IS NULL OR length(trim(p_stay_token)) < 16 THEN
-    RAISE EXCEPTION 'INVALID_STAY_TOKEN' USING ERRCODE = '28000';
-  END IF;
-
-  v_token_hash := encode(digest(trim(p_stay_token), 'sha256'), 'hex');
-
-  SELECT * INTO v_hotel
-  FROM public.hotels
-  WHERE slug = lower(trim(p_hotel_slug)) AND is_active = true;
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'HOTEL_NOT_FOUND' USING ERRCODE = 'P0002';
-  END IF;
-
-  SELECT * INTO v_room
-  FROM public.rooms
-  WHERE hotel_id = v_hotel.id AND lower(room_number) = lower(trim(p_room_number));
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'ROOM_NOT_FOUND' USING ERRCODE = 'P0002';
-  END IF;
-
-  SELECT * INTO v_session
-  FROM public.stay_sessions
-  WHERE hotel_id = v_hotel.id
-    AND room_id = v_room.id
-    AND is_active = true
-    AND revoked_at IS NULL
-    AND expires_at > now()
-    AND (token_hash = v_token_hash OR pin_session_token_hash = v_token_hash);
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'STAY_SESSION_UNAUTHORIZED_OR_EXPIRED' USING ERRCODE = '28000';
-  END IF;
+  SELECT * INTO v_ctx
+  FROM public.resolve_active_stay_session(p_hotel_slug, p_room_number, p_stay_token);
 
   UPDATE public.rooms
   SET
@@ -952,7 +1016,7 @@ BEGIN
       WHEN status = 'do_not_disturb' THEN 'occupied'
       ELSE status
     END
-  WHERE id = v_room.id
+  WHERE id = v_ctx.room_id
   RETURNING * INTO v_room;
 
   RETURN jsonb_build_object(
@@ -1011,7 +1075,14 @@ BEGIN
     RAISE EXCEPTION 'ROOM_NOT_FOUND' USING ERRCODE = 'P0002';
   END IF;
 
-  -- Revoke any lingering active session for this room
+  -- Revoke any lingering active session and all its device tokens for this room
+  UPDATE public.stay_session_tokens
+  SET revoked_at = now()
+  WHERE stay_session_id IN (
+    SELECT id FROM public.stay_sessions WHERE room_id = p_room_id AND is_active = true
+  )
+    AND revoked_at IS NULL;
+
   UPDATE public.stay_sessions
   SET is_active = false, revoked_at = now()
   WHERE room_id = p_room_id AND is_active = true;
@@ -1123,6 +1194,15 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'ROOM_NOT_FOUND' USING ERRCODE = 'P0002';
   END IF;
+
+  -- Revoke all linked multi-device tokens AND the parent stay session atomically
+  UPDATE public.stay_session_tokens
+  SET revoked_at = now()
+  WHERE stay_session_id IN (
+    SELECT id FROM public.stay_sessions
+    WHERE hotel_id = p_hotel_id AND room_id = p_room_id AND is_active = true
+  )
+    AND revoked_at IS NULL;
 
   UPDATE public.stay_sessions
   SET is_active = false, revoked_at = now()

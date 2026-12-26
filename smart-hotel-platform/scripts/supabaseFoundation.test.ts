@@ -43,7 +43,7 @@ describe("Supabase SQL migration contracts", () => {
   it("enables ROW LEVEL SECURITY on every created public table", () => {
     const tableMatches = [...m1.matchAll(/CREATE TABLE IF NOT EXISTS public\.([a-z0-9_]+)/g)];
     const tables = tableMatches.map((m) => m[1]);
-    assert.ok(tables.length >= 14, `Expected >=14 tables, found ${tables.length}`);
+    assert.ok(tables.length >= 15, `Expected >=15 tables, found ${tables.length}`);
 
     for (const tbl of tables) {
       const rlsRegex = new RegExp(`ALTER TABLE public\\.${tbl} ENABLE ROW LEVEL SECURITY;`);
@@ -58,6 +58,7 @@ describe("Supabase SQL migration contracts", () => {
       "room_categories",
       "rooms",
       "stay_sessions",
+      "stay_session_tokens",
       "guest_requests",
       "menu_items",
       "upsell_items",
@@ -129,7 +130,60 @@ describe("Supabase SQL migration contracts", () => {
 
     const secDefinerFns = m2Code.match(/SECURITY DEFINER/g) ?? [];
     const searchPaths = m2Code.match(/SET search_path = public, extensions/g) ?? [];
-    assert.ok(secDefinerFns.length >= 10, `Expected >=10 SECURITY DEFINER functions, found ${secDefinerFns.length}`);
+    assert.ok(secDefinerFns.length >= 12, `Expected >=12 SECURITY DEFINER functions, found ${secDefinerFns.length}`);
     assert.equal(searchPaths.length, secDefinerFns.length, "Every SECURITY DEFINER function must set search_path = public, extensions");
+  });
+
+  it("supports multi-device stay_session_tokens without overwriting master QR token_hash", () => {
+    // stay_session_tokens must have ZERO anon policies
+    const tokenPolicies = [...m2Code.matchAll(/CREATE POLICY[^;]*?ON public\.stay_session_tokens[^;]*?;/g)];
+    assert.ok(tokenPolicies.length >= 1);
+    for (const p of tokenPolicies) {
+      assert.ok(!/\bTO\s+[^;\n]*\banon\b/i.test(p[0]), `anon policy forbidden on stay_session_tokens: ${p[0]}`);
+    }
+
+    const verifyPinFn = m2Code.match(
+      /CREATE OR REPLACE FUNCTION public\.verify_guest_stay_pin\b([\s\S]*?)REVOKE ALL ON FUNCTION public\.verify_guest_stay_pin/
+    );
+    assert.ok(verifyPinFn, "verify_guest_stay_pin definition not found");
+    assert.match(verifyPinFn[1], /INSERT INTO public\.stay_session_tokens/);
+    assert.ok(!/UPDATE public\.stay_sessions[\s\S]*?\btoken_hash\s*=/.test(verifyPinFn[1]), "verify_guest_stay_pin must NOT overwrite stay_sessions.token_hash");
+
+    const checkoutFn = m2Code.match(
+      /CREATE OR REPLACE FUNCTION public\.checkout_room_session\b([\s\S]*?)REVOKE ALL ON FUNCTION public\.checkout_room_session/
+    );
+    assert.ok(checkoutFn, "checkout_room_session definition not found");
+    assert.match(checkoutFn[1], /UPDATE public\.stay_session_tokens/);
+    assert.match(checkoutFn[1], /UPDATE public\.stay_sessions/);
+
+    assert.match(m2Code, /CREATE OR REPLACE FUNCTION public\.resolve_active_stay_session\b/);
+    assert.match(m2Code, /CREATE OR REPLACE FUNCTION public\.validate_guest_stay_token\b/);
+  });
+
+  it("ensures hosted Supabase SQL Editor compatibility for storage and btree_gist", () => {
+    assert.ok(
+      !/ALTER TABLE storage\.objects/i.test(m3Code),
+      "0003_storage_buckets.sql must NOT run ALTER TABLE storage.objects"
+    );
+    assert.match(m1Code, /set_config\('search_path',\s*'public,\s*extensions',\s*true\)/);
+  });
+
+  it("defines secure create-maintenance-upload-url Edge Function", () => {
+    const fnPath = path.join(
+      process.cwd(),
+      "supabase",
+      "functions",
+      "create-maintenance-upload-url",
+      "index.ts"
+    );
+    assert.ok(fs.existsSync(fnPath), "create-maintenance-upload-url/index.ts must exist");
+    const fnCode = fs.readFileSync(fnPath, "utf8");
+    assert.match(fnCode, /image\/jpeg/);
+    assert.match(fnCode, /image\/png/);
+    assert.match(fnCode, /image\/webp/);
+    assert.match(fnCode, /5 \* 1024 \* 1024/);
+    assert.match(fnCode, /validate_guest_stay_token/);
+    assert.match(fnCode, /createSignedUploadUrl/);
+    assert.match(fnCode, /\$\{hotelId\}\/maintenance\/\$\{staySessionId\}/);
   });
 });

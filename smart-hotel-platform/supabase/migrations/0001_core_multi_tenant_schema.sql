@@ -175,7 +175,6 @@ CREATE TABLE IF NOT EXISTS public.stay_sessions (
   check_out_date DATE NOT NULL,
   pin_hash TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
-  pin_session_token_hash TEXT UNIQUE,
   failed_pin_attempts INT NOT NULL DEFAULT 0 CHECK (failed_pin_attempts >= 0),
   locked_until TIMESTAMPTZ,
   is_active BOOLEAN NOT NULL DEFAULT true,
@@ -194,6 +193,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS stay_sessions_one_active_per_room_uidx
 CREATE INDEX IF NOT EXISTS stay_sessions_hotel_room_active_idx
   ON public.stay_sessions (hotel_id, room_id)
   WHERE is_active = true;
+
+-- 8b. Multi-Device Stay Session Tokens (supports QR + multiple PIN devices concurrently)
+CREATE TABLE IF NOT EXISTS public.stay_session_tokens (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  stay_session_id UUID NOT NULL REFERENCES public.stay_sessions(id) ON DELETE CASCADE,
+  hotel_id UUID NOT NULL REFERENCES public.hotels(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  auth_method TEXT NOT NULL CHECK (auth_method IN ('qr', 'pin')),
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS stay_session_tokens_session_idx
+  ON public.stay_session_tokens (stay_session_id);
+
+CREATE INDEX IF NOT EXISTS stay_session_tokens_active_lookup_idx
+  ON public.stay_session_tokens (stay_session_id, token_hash)
+  WHERE revoked_at IS NULL;
 
 -- 9. Guest Requests & Orders
 CREATE TABLE IF NOT EXISTS public.guest_requests (
@@ -469,9 +487,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS direct_bookings_hotel_idempotency_uidx
 CREATE INDEX IF NOT EXISTS direct_bookings_hotel_status_idx
   ON public.direct_bookings (hotel_id, booking_status, check_in_date);
 
--- Prevent overlapping physical room assignments (uses btree_gist)
+-- Prevent overlapping physical room assignments (uses btree_gist in extensions schema)
 DO $$
 BEGIN
+  PERFORM set_config('search_path', 'public, extensions', true);
   IF NOT EXISTS (
     SELECT 1 FROM pg_constraint WHERE conname = 'direct_bookings_no_room_overlap'
   ) THEN

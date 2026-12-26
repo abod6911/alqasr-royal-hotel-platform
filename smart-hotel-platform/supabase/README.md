@@ -29,10 +29,16 @@ INSERT INTO public.staff_memberships (user_id, hotel_id, role, display_name)
 VALUES ('<AUTH_USER_UUID>', NULL, 'super_admin', 'Platform Owner');
 ```
 
+## نشر دالة رفع صور الصيانة (Edge Function)
+```bash
+supabase functions deploy create-maintenance-upload-url --no-verify-jwt
+```
+> **لماذا `--no-verify-jwt`؟** لأن النزيل داخل الغرفة ليس مستخدماً مسجّلاً بـ Supabase Auth JWT، بل يملك `stayToken` الخاص بجلسة الغرفة. الأمان مطبّق بالكامل داخل الدالة عبر RPC `public.validate_guest_stay_token` (محصور بـ `service_role`)، ويُنشأ مسار الملف على الخادم باستخدام `hotel_id` المسترجَع فقط مع التحقق من النوع (`jpeg`/`png`/`webp`) والحجم (`<= 5MB`).
+
 ## Execution Order (English Summary)
 1. Apply `migrations/0001_core_multi_tenant_schema.sql`
 2. Apply `migrations/0002_rls_and_security_rpcs.sql`
 3. Apply `migrations/0003_storage_buckets.sql`
 4. Optionally apply `seed.sql` for sample data (`vela-royal-suites`)
 5. Populate `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_DEFAULT_HOTEL_SLUG` in `smart-hotel-platform/.env` (never expose `service_role` in the frontend).
-6. Note: Guest photo uploads to private `maintenance-photos` should use short-lived signed upload URLs minted by an Edge Function in Phase 2+.
+6. Deploy the guest maintenance photo upload Edge Function with `supabase functions deploy create-maintenance-upload-url --no-verify-jwt` (security is enforced internally via `validate_guest_stay_token`).
