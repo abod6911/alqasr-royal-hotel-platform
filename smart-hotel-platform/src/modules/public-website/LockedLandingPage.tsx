@@ -14,6 +14,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { ThemeToggleButton } from "../../components/ThemeToggleButton";
+import { BrandLogo } from "../../components/common/BrandLogo";
 import { STAFF_ROLE_CONFIG } from "../../config/staffRoles";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -45,12 +46,15 @@ export function LockedLandingPage() {
         {/* Top Bar */}
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            {state.settings.logoImageUrl && (
+            {state.settings.logoImageUrl ? (
               <img
                 src={state.settings.logoImageUrl}
                 alt={loc(state.settings.hotelName)}
+                data-intro-logo-target="site-header"
                 className="h-9 w-9 rounded-[12px] object-cover"
               />
+            ) : (
+              <BrandLogo size={36} introTarget="site-header" />
             )}
             <div>
               <span className="font-editorial text-2xl font-bold tracking-wider text-[var(--accent-gold)]">

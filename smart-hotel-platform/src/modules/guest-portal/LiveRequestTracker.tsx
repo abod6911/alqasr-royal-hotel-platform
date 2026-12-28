@@ -1,41 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import {
-  Camera,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  Clock,
-  CookingPot,
-  PackageCheck,
-  Timer,
-  Truck,
-  X,
-} from "lucide-react";
+import { Camera, Check, CheckCircle2, ChevronDown, Clock, X } from "lucide-react";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { computeRequestEta, formatClockEta } from "../../utils/requestEta";
 import type { GuestRequest, LanguageCode, RequestStatus } from "../../types/hotel";
+import { PrecisionCheckIcon } from "./order-tracking/HospitalityIcons";
+import { LiveConciergeTrack } from "./order-tracking/LiveConciergeTrack";
+import { OrderDepthStack } from "./order-tracking/OrderDepthStack";
+import { OrderStatusPill } from "./order-tracking/OrderStatusPill";
+import { CountdownOdometerPill, RollingOdometer } from "./order-tracking/RollingOdometer";
+import { StageMicroIllustration } from "./order-tracking/StageMicroIllustration";
+import {
+  EASE_ARCHITECTURAL,
+  resolveHospitalityIconKind,
+  resolveOrderTrackState,
+} from "./order-tracking/orderTrackingMeta";
+import { useDocumentVisible } from "./order-tracking/useDocumentVisible";
 
 interface LiveRequestTrackerProps {
   requests: GuestRequest[];
   limit?: number;
 }
 
-const STANDARD_STEPS: RequestStatus[] = [
-  "received",
-  "in_progress",
-  "on_the_way",
-  "completed",
-];
+const STEP_BASE_KEYS = [
+  "tracker.received",
+  "tracker.in_progress",
+  "tracker.on_the_way",
+  "tracker.completed",
+] as const;
 
 const CELEBRATION_MS = 1650;
-
-function getStepIndex(status: RequestStatus): number {
-  if (status === "approved") return 3;
-  if (status === "ready_for_delivery") return 2;
-  if (status === "declined") return -1;
-  return STANDARD_STEPS.indexOf(status);
-}
 
 function isFinishedStatus(status: RequestStatus): boolean {
   return status === "completed" || status === "approved" || status === "declined";
@@ -82,85 +76,12 @@ function formatClockTime(iso: string, lang: LanguageCode): string {
   });
 }
 
-function AnimatedCheckGlyph({
-  className = "h-3 w-3",
-  strokeWidth = 2.75,
-}: {
-  className?: string;
-  strokeWidth?: number;
-}) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      className={className}
-      aria-hidden="true"
-    >
-      <motion.path
-        d="M3.5 8.5L6.5 11.5L12.5 4.75"
-        stroke="currentColor"
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        initial={{ pathLength: 0, opacity: 0.4 }}
-        animate={{ pathLength: 1, opacity: 1 }}
-        transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-      />
-    </svg>
-  );
-}
-
-function getStatusPillMeta(status: RequestStatus, isCelebrating: boolean) {
-  if (isCelebrating || status === "completed" || status === "approved") {
-    return {
-      key: status === "approved" ? "approved" : "completed",
-      labelKey: status === "approved" ? "tracker.approved" : "tracker.completed",
-      isAmber: false,
-      Icon: CheckCircle2,
-      useAnimatedCheck: true,
-    };
-  }
-  if (status === "ready_for_delivery") {
-    return {
-      key: "ready_for_delivery",
-      labelKey: "tracker.ready_for_delivery",
-      isAmber: true,
-      Icon: PackageCheck,
-      useAnimatedCheck: false,
-    };
-  }
-  if (status === "on_the_way") {
-    return {
-      key: "on_the_way",
-      labelKey: "tracker.on_the_way",
-      isAmber: false,
-      Icon: Truck,
-      useAnimatedCheck: false,
-    };
-  }
-  if (status === "in_progress") {
-    return {
-      key: "in_progress",
-      labelKey: "tracker.in_progress",
-      isAmber: false,
-      Icon: CookingPot,
-      useAnimatedCheck: false,
-    };
-  }
-  return {
-    key: "received",
-    labelKey: "tracker.received",
-    isAmber: false,
-    Icon: Clock,
-    useAnimatedCheck: false,
-  };
-}
-
 interface ActiveOrderCardProps {
   req: GuestRequest;
   nowMs: number;
   isCelebrating: boolean;
   prefersReducedMotion: boolean;
+  isDocVisible: boolean;
 }
 
 function ActiveOrderCard({
@@ -168,36 +89,44 @@ function ActiveOrderCard({
   nowMs,
   isCelebrating,
   prefersReducedMotion,
+  isDocVisible,
 }: ActiveOrderCardProps) {
   const { t, loc, lang, dir } = useLanguage();
-  const effectiveIdx = isCelebrating ? 3 : Math.max(0, getStepIndex(req.status));
-  const progressPercent = (effectiveIdx / (STANDARD_STEPS.length - 1)) * 100;
-  const pillMeta = getStatusPillMeta(req.status, isCelebrating);
-  const PillIcon = pillMeta.Icon;
   const eta = computeRequestEta(req, nowMs);
-  const stageHintKey =
-    req.status === "on_the_way"
-      ? "eta.onTheWaySoon"
-      : req.status === "ready_for_delivery"
-      ? "eta.readyForPickup"
-      : req.status === "in_progress"
-      ? "eta.preparing"
-      : "eta.waitingAccept";
+  const trackState = resolveOrderTrackState(
+    req.status,
+    isCelebrating,
+    eta.progressPercent,
+    eta.isDelayed
+  );
+  const iconKind = resolveHospitalityIconKind(req.department, req.kind);
+  const isAmber = trackState.tone === "amber" && !trackState.isComplete;
+  const isImminent =
+    !isCelebrating &&
+    !eta.isTerminal &&
+    !eta.isDelayed &&
+    eta.remainingSeconds > 0 &&
+    eta.remainingSeconds <= 59;
+  const animateAmbient = !prefersReducedMotion && isDocVisible;
+  const isRtl = dir === "rtl";
 
   return (
     <motion.article
-      layout
-      initial={prefersReducedMotion ? false : { opacity: 0, y: 10, scale: 0.985 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -6 }}
-      transition={{ type: "spring", stiffness: 360, damping: 30 }}
+      layout={!prefersReducedMotion}
+      data-testid="active-order-card"
+      data-order-id={req.id}
+      data-order-status={req.status}
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+      transition={{ duration: 0.3, ease: EASE_ARCHITECTURAL }}
       className={`rounded-[18px] border p-4 transition-colors duration-300 ${
         isCelebrating
-          ? "border-emerald-500/45 bg-emerald-500/[0.04]"
-          : "border-[var(--border-hairline)] bg-[var(--bg-canvas)]/60"
+          ? "border-emerald-500/40 bg-emerald-500/[0.04]"
+          : "border-[var(--border-hairline)] bg-[var(--bg-canvas)]/65"
       }`}
     >
-      {/* Top Row: Title + Clean Subtitle + Live Status Pill */}
+      {/* Top Row: Title + Department/Time + Morphing Hospitality Status Pill */}
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13.5px] font-bold leading-snug text-[var(--text-primary)]">
@@ -214,57 +143,50 @@ function ActiveOrderCard({
           </div>
         </div>
 
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.span
-            key={pillMeta.key}
-            initial={prefersReducedMotion ? false : { opacity: 0, y: -4, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.94 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10.5px] font-semibold ${
-              pillMeta.isAmber
-                ? "border border-amber-500/25 bg-amber-500/12 text-amber-700 dark:text-amber-300"
-                : "border border-emerald-500/25 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-            }`}
-          >
-            {pillMeta.useAnimatedCheck ? (
-              <AnimatedCheckGlyph className="h-3 w-3 shrink-0" />
-            ) : (
-              <PillIcon className="h-3 w-3 shrink-0" />
-            )}
-            <span>{t(pillMeta.labelKey)}</span>
-          </motion.span>
-        </AnimatePresence>
+        <OrderStatusPill
+          statusKey={isCelebrating ? "completed" : trackState.canonicalStatus}
+          label={t(trackState.pillLabelKey)}
+          tone={trackState.tone}
+          iconKind={iconKind}
+          isComplete={trackState.isComplete}
+          prefersReducedMotion={prefersReducedMotion}
+        />
       </div>
 
-      {/* Live Ticking ETA Countdown Strip */}
+      {/* Live Concierge Track Panel */}
       {!isCelebrating && !eta.isTerminal && (
         <div
-          className={`mt-3.5 space-y-2 rounded-[14px] border px-3 py-2.5 ${
-            eta.isDelayed
-              ? "border-amber-500/30 bg-amber-500/[0.06]"
-              : "border-emerald-500/20 bg-emerald-500/[0.04]"
+          className={`mt-3.5 space-y-2.5 rounded-[14px] border px-3 py-2.5 transition-colors duration-300 ${
+            eta.isDelayed || isAmber
+              ? "border-amber-500/25 bg-amber-500/[0.05]"
+              : "border-emerald-500/20 bg-emerald-500/[0.035]"
           }`}
         >
+          {/* Status Micro-Scene + Live Caption + Rolling Odometer & ETA */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
-              <Timer
-                className={`h-3.5 w-3.5 shrink-0 ${
-                  eta.isDelayed
-                    ? "text-amber-600 dark:text-amber-400"
-                    : "text-emerald-600 dark:text-emerald-400"
-                }`}
+            <div className="flex min-w-0 items-center gap-2 text-[11.5px] font-medium text-[var(--text-secondary)]">
+              <StageMicroIllustration
+                status={trackState.canonicalStatus}
+                iconKind={iconKind}
+                isCelebrating={isCelebrating}
+                dir={dir}
+                prefersReducedMotion={prefersReducedMotion}
+                isDocVisible={isDocVisible}
               />
-              <span className="truncate">
-                {eta.isDelayed ? t("eta.arrivingShortly") : t(stageHintKey)}
+              <span data-testid="live-stage-caption" className="truncate">
+                {eta.isDelayed ? t("eta.arrivingShortly") : t(trackState.stageHintKey)}
               </span>
             </div>
 
             {!eta.isDelayed && (
               <div className="flex shrink-0 items-center gap-2">
-                <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[11.5px] font-bold text-emerald-700 tabular-nums dark:text-emerald-300" dir="ltr">
-                  {eta.formattedCountdown}
-                </span>
+                <CountdownOdometerPill
+                  formattedCountdown={eta.formattedCountdown}
+                  isImminent={isImminent}
+                  tone={eta.isDelayed ? "amber" : trackState.tone}
+                  prefersReducedMotion={prefersReducedMotion}
+                  isDocVisible={isDocVisible}
+                />
                 <span className="text-[10.5px] font-medium text-[var(--text-muted)] tabular-nums">
                   {t("eta.expectedAt")} {formatClockEta(eta.targetTimestampMs, lang)}
                 </span>
@@ -272,87 +194,112 @@ function ActiveOrderCard({
             )}
           </div>
 
-          <div className="h-1 w-full overflow-hidden rounded-full bg-black/5 dark:bg-white/10">
-            <motion.div
-              className={`h-full rounded-full ${
-                eta.isDelayed ? "bg-amber-500" : "bg-emerald-500"
-              }`}
-              initial={false}
-              animate={{ width: `${eta.isDelayed ? 100 : eta.progressPercent}%` }}
-              transition={
-                prefersReducedMotion
-                  ? { duration: 0.01 }
-                  : { duration: 0.6, ease: "easeOut" }
-              }
-            />
-          </div>
+          {/* Architectural Watch-Dial Concierge Track */}
+          <LiveConciergeTrack
+            departmentLabel={t(`dept.${req.department}`)}
+            roomNumber={req.roomNumber}
+            progressPercent={trackState.journeyPercent}
+            iconKind={iconKind}
+            tone={eta.isDelayed ? "amber" : trackState.tone}
+            isComplete={trackState.isComplete}
+            dir={dir}
+            prefersReducedMotion={prefersReducedMotion}
+          />
         </div>
       )}
 
-      {/* Continuous Animated Stepper Rail */}
-      <div className="relative mt-4 pt-0.5">
-        <div className="pointer-events-none absolute inset-x-[12.5%] top-[9px] h-[2.5px] overflow-hidden rounded-full bg-[var(--border-strong)]/45">
-          <motion.div
-            className="relative h-full overflow-hidden rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.45)]"
-            style={{ insetInlineStart: 0 }}
-            initial={false}
-            animate={{ width: `${progressPercent}%` }}
-            transition={
-              prefersReducedMotion
-                ? { duration: 0.01 }
-                : { type: "spring", stiffness: 170, damping: 24 }
-            }
-          >
-            {!isCelebrating && !prefersReducedMotion && progressPercent > 0 && (
-              <motion.span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/45 to-transparent"
-                initial={{ x: dir === "rtl" ? "200%" : "-100%" }}
-                animate={{ x: dir === "rtl" ? "-100%" : "200%" }}
-                transition={{
-                  duration: 2.2,
-                  repeat: Infinity,
-                  repeatDelay: 0.8,
-                  ease: "easeInOut",
-                }}
-              />
-            )}
-          </motion.div>
+      {/* 4-Stage Precision Stepper with Segment-Draw Connectors & Serene Active Ring */}
+      <div className="relative mt-4 pt-0.5" data-testid="order-stepper">
+        {/* 3 Connector Segments aligned exactly between the 4 column centers (12.5% -> 87.5%) */}
+        <div
+          className="pointer-events-none absolute inset-x-[12.5%] top-[9px] grid h-[2px] grid-cols-3"
+          aria-hidden="true"
+        >
+          {trackState.segments.map((fillValue, segIdx) => {
+            const isSegmentAmber = isAmber && segIdx === 1;
+            return (
+              <div
+                key={`seg-${segIdx}`}
+                className="relative h-full w-full overflow-hidden bg-[var(--border-strong)]/40"
+              >
+                <motion.div
+                  data-stepper-segment={segIdx}
+                  className={`h-full w-full ${
+                    isSegmentAmber ? "bg-amber-500" : "bg-emerald-500"
+                  }`}
+                  style={{
+                    transformOrigin: isRtl ? "right center" : "left center",
+                    willChange: "transform",
+                  }}
+                  initial={false}
+                  animate={{ scaleX: fillValue }}
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0 }
+                      : { duration: 0.55, ease: EASE_ARCHITECTURAL }
+                  }
+                />
+              </div>
+            );
+          })}
         </div>
 
         <div className="relative grid grid-cols-4">
-          {STANDARD_STEPS.map((step, idx) => {
-            const isPassed = isCelebrating || idx < effectiveIdx;
-            const isCurrent = !isCelebrating && idx === effectiveIdx;
+          {STEP_BASE_KEYS.map((baseKey, idx) => {
+            const labelKey = idx === 2 ? trackState.step2LabelKey : baseKey;
+            const isPassed = trackState.isComplete || idx <= trackState.passedUpToIndex;
+            const isCurrent = !trackState.isComplete && idx === trackState.activeStepIndex;
+            const nodeState = isPassed ? "passed" : isCurrent ? "active" : "pending";
+            const nodeIsAmber = isCurrent && isAmber;
 
             return (
-              <div key={step} className="flex flex-col items-center gap-2">
+              <div
+                key={`step-${idx}`}
+                data-step-index={idx}
+                data-step-state={nodeState}
+                data-step-active={isCurrent ? "true" : "false"}
+                className="flex flex-col items-center gap-2"
+              >
                 <div className="relative flex h-5 w-5 items-center justify-center">
                   {isPassed ? (
                     <motion.div
-                      initial={prefersReducedMotion ? false : { scale: 0.72 }}
+                      initial={prefersReducedMotion ? false : { scale: 0.85 }}
                       animate={{ scale: 1 }}
-                      transition={{ type: "spring", stiffness: 420, damping: 22 }}
+                      transition={{ duration: 0.28, ease: EASE_ARCHITECTURAL }}
                       className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-white shadow-[0_0_0_3px_var(--bg-canvas)]"
                     >
-                      <AnimatedCheckGlyph className="h-3 w-3" />
+                      <PrecisionCheckIcon
+                        className="h-3 w-3"
+                        strokeWidth={2.4}
+                        prefersReducedMotion={prefersReducedMotion}
+                      />
                     </motion.div>
                   ) : isCurrent ? (
                     <>
-                      {!prefersReducedMotion && (
+                      {animateAmbient && (
                         <motion.span
                           aria-hidden="true"
-                          className="pointer-events-none absolute inset-0 rounded-full bg-emerald-500/35"
-                          animate={{ scale: [1, 1.85], opacity: [0.55, 0] }}
+                          className={`pointer-events-none absolute inset-0 rounded-full ${
+                            nodeIsAmber ? "bg-amber-500/35" : "bg-emerald-500/35"
+                          }`}
+                          animate={{ scale: [1, 1.9], opacity: [0.35, 0] }}
                           transition={{
-                            duration: 2.1,
+                            duration: 2.6,
                             repeat: Infinity,
                             ease: "easeOut",
                           }}
                         />
                       )}
-                      <div className="relative flex h-5 w-5 items-center justify-center rounded-full border-2 border-emerald-500 bg-[var(--bg-surface)] shadow-[0_0_0_3px_var(--bg-canvas)]">
-                        <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                      <div
+                        className={`relative flex h-5 w-5 items-center justify-center rounded-full border-2 bg-[var(--bg-surface)] shadow-[0_0_0_3px_var(--bg-canvas)] ${
+                          nodeIsAmber ? "border-amber-500" : "border-emerald-500"
+                        }`}
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            nodeIsAmber ? "bg-amber-500" : "bg-emerald-500"
+                          }`}
+                        />
                       </div>
                     </>
                   ) : (
@@ -361,15 +308,18 @@ function ActiveOrderCard({
                 </div>
 
                 <span
+                  data-step-label="true"
                   className={`max-w-full truncate px-0.5 text-center text-[10.5px] leading-tight transition-colors ${
                     isCurrent
-                      ? "font-semibold text-emerald-600 dark:text-emerald-400"
+                      ? nodeIsAmber
+                        ? "font-semibold text-amber-700 dark:text-amber-400"
+                        : "font-semibold text-emerald-600 dark:text-emerald-400"
                       : isPassed
                       ? "font-medium text-[var(--text-secondary)]"
                       : "text-[var(--text-muted)]/65"
                   }`}
                 >
-                  {t(`tracker.${step}`)}
+                  {t(labelKey)}
                 </span>
               </div>
             );
@@ -377,7 +327,7 @@ function ActiveOrderCard({
         </div>
       </div>
 
-      {/* Neat Completion Flourish before folding into Completed */}
+      {/* Photo attachment badge if present */}
       {(req.photoPath || req.photoDataUrl) && (
         <div className="mt-3 flex items-center">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-muted)]/70 px-2.5 py-1 text-[10.5px] font-medium text-[var(--text-secondary)]">
@@ -387,19 +337,26 @@ function ActiveOrderCard({
         </div>
       )}
 
+      {/* Neat Completion Flourish before folding into Completed */}
       <AnimatePresence initial={false}>
         {isCelebrating && (
           <motion.div
             initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.28, ease: EASE_ARCHITECTURAL }}
             className="overflow-hidden"
           >
             <div className="mt-3.5 flex items-center gap-2 border-t border-emerald-500/20 pt-2.5 text-[11.5px] font-semibold text-emerald-700 dark:text-emerald-300">
-              <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
-                <AnimatedCheckGlyph className="h-2.5 w-2.5" strokeWidth={3} />
-              </span>
+              <StageMicroIllustration
+                status="completed"
+                iconKind={iconKind}
+                isCelebrating
+                dir={dir}
+                prefersReducedMotion={prefersReducedMotion}
+                isDocVisible={isDocVisible}
+                className="h-4 w-4"
+              />
               <span>{t("tracker.allStagesDone")}</span>
             </div>
           </motion.div>
@@ -436,11 +393,11 @@ function CompletedOrderRow({ req, prefersReducedMotion }: CompletedOrderRowProps
 
   return (
     <motion.div
-      layout
+      layout={!prefersReducedMotion}
       initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-      transition={{ type: "spring", stiffness: 360, damping: 32 }}
+      transition={{ duration: 0.28, ease: EASE_ARCHITECTURAL }}
       className="overflow-hidden rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)]/40"
     >
       <button
@@ -487,7 +444,7 @@ function CompletedOrderRow({ req, prefersReducedMotion }: CompletedOrderRowProps
           {hasDetails && (
             <motion.span
               animate={{ rotate: expanded ? 180 : 0 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.2, ease: EASE_ARCHITECTURAL }}
               className="flex text-[var(--text-muted)]"
             >
               <ChevronDown className="h-3.5 w-3.5" />
@@ -502,7 +459,7 @@ function CompletedOrderRow({ req, prefersReducedMotion }: CompletedOrderRowProps
             initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.24, ease: EASE_ARCHITECTURAL }}
             className="overflow-hidden"
           >
             <div className="space-y-2 border-t border-[var(--border-hairline)]/60 px-3 pb-3 pt-2.5">
@@ -511,9 +468,10 @@ function CompletedOrderRow({ req, prefersReducedMotion }: CompletedOrderRowProps
                   <div className="h-1 w-full overflow-hidden rounded-full bg-emerald-500/15">
                     <motion.div
                       className="h-full rounded-full bg-emerald-500/75"
-                      initial={prefersReducedMotion ? false : { width: "0%" }}
-                      animate={{ width: "100%" }}
-                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                      initial={prefersReducedMotion ? false : { scaleX: 0 }}
+                      animate={{ scaleX: 1 }}
+                      style={{ transformOrigin: "left center" }}
+                      transition={{ duration: 0.45, ease: EASE_ARCHITECTURAL }}
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--text-muted)]">
@@ -566,9 +524,11 @@ function CompletedOrderRow({ req, prefersReducedMotion }: CompletedOrderRowProps
 }
 
 export function LiveRequestTracker({ requests, limit }: LiveRequestTrackerProps) {
-  const { t } = useLanguage();
+  const { t, loc } = useLanguage();
   const prefersReducedMotion = useReducedMotion() ?? false;
+  const isDocVisible = useDocumentVisible();
   const [completedOpen, setCompletedOpen] = useState(true);
+  const [stackExpanded, setStackExpanded] = useState(false);
   const [celebratingIds, setCelebratingIds] = useState<Set<string>>(() => new Set());
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -654,31 +614,42 @@ export function LiveRequestTracker({ requests, limit }: LiveRequestTrackerProps)
   );
 
   const hasActive = activeRequests.length > 0;
+  const hasMultipleActive = activeRequests.length >= 2;
   const hasFinished = finishedRequests.length > 0;
 
-  // Tick ETA countdown every 1s ONLY while at least one request is active
+  // Reset stack expanded state cleanly if count drops below 2
   useEffect(() => {
-    if (!hasActive) return;
+    if (!hasMultipleActive && stackExpanded) {
+      setStackExpanded(false);
+    }
+  }, [hasMultipleActive, stackExpanded]);
+
+  // Tick ETA countdown every 1s ONLY while at least one request is active AND tab is visible
+  useEffect(() => {
+    if (!hasActive || !isDocVisible) return;
     setNowMs(Date.now());
     const id = window.setInterval(() => {
       setNowMs(Date.now());
     }, 1000);
     return () => window.clearInterval(id);
-  }, [hasActive]);
+  }, [hasActive, isDocVisible]);
 
   return (
-    <section className="surface-card squircle-card overflow-hidden p-4">
+    <section
+      data-testid="live-request-tracker"
+      className="surface-card squircle-card overflow-hidden p-4"
+    >
       {/* Header Row */}
       <div className="mb-3.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {hasActive ? (
             <span className="relative flex h-2.5 w-2.5 shrink-0 items-center justify-center">
-              {!prefersReducedMotion && (
+              {!prefersReducedMotion && isDocVisible && (
                 <motion.span
                   aria-hidden="true"
-                  className="absolute inset-0 rounded-full bg-emerald-500/45"
-                  animate={{ scale: [1, 2], opacity: [0.65, 0] }}
-                  transition={{ duration: 1.9, repeat: Infinity, ease: "easeOut" }}
+                  className="absolute inset-0 rounded-full bg-emerald-500/40"
+                  animate={{ scale: [1, 1.9], opacity: [0.35, 0] }}
+                  transition={{ duration: 2.6, repeat: Infinity, ease: "easeOut" }}
                 />
               )}
               <span className="relative h-2 w-2 rounded-full bg-emerald-500" />
@@ -694,9 +665,50 @@ export function LiveRequestTracker({ requests, limit }: LiveRequestTrackerProps)
         </div>
 
         {hasActive ? (
-          <span className="inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 tabular-nums dark:text-emerald-300">
-            {activeRequests.length} {t("guest.activeCount")}
-          </span>
+          hasMultipleActive ? (
+            <button
+              type="button"
+              data-testid="active-orders-toggle"
+              aria-expanded={stackExpanded}
+              aria-label={
+                stackExpanded ? t("tracker.collapseStack") : t("tracker.expandStack")
+              }
+              onClick={() => setStackExpanded((prev) => !prev)}
+              className="-my-2 inline-flex min-h-[44px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40"
+            >
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 tabular-nums transition-colors hover:bg-emerald-500/15 dark:text-emerald-300">
+                <RollingOdometer
+                  value={String(activeRequests.length)}
+                  prefersReducedMotion={prefersReducedMotion}
+                  testId="active-count-odometer"
+                />
+                <span>{t("guest.activeCount")}</span>
+                <motion.span
+                  animate={{ rotate: stackExpanded ? 180 : 0 }}
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0 }
+                      : { duration: 0.24, ease: EASE_ARCHITECTURAL }
+                  }
+                  className="inline-flex"
+                >
+                  <ChevronDown className="h-3 w-3 opacity-80" />
+                </motion.span>
+              </span>
+            </button>
+          ) : (
+            <span
+              data-testid="active-orders-badge"
+              className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 tabular-nums dark:text-emerald-300"
+            >
+              <RollingOdometer
+                value={String(activeRequests.length)}
+                prefersReducedMotion={prefersReducedMotion}
+                testId="active-count-odometer"
+              />
+              <span>{t("guest.activeCount")}</span>
+            </span>
+          )
         ) : hasFinished ? (
           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
             <Check className="h-3 w-3" />
@@ -722,16 +734,19 @@ export function LiveRequestTracker({ requests, limit }: LiveRequestTrackerProps)
           <AnimatePresence initial={false}>
             {!hasActive && hasFinished && (
               <motion.div
-                layout
+                layout={!prefersReducedMotion}
                 initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.25, ease: EASE_ARCHITECTURAL }}
                 className="flex items-center justify-between gap-2.5 rounded-[14px] border border-emerald-500/20 bg-emerald-500/[0.06] px-3.5 py-2.5"
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white">
-                    <AnimatedCheckGlyph className="h-3.5 w-3.5" />
+                    <PrecisionCheckIcon
+                      className="h-3.5 w-3.5"
+                      prefersReducedMotion={prefersReducedMotion}
+                    />
                   </span>
                   <span className="truncate text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                     {t("tracker.allCompleted")}
@@ -744,21 +759,31 @@ export function LiveRequestTracker({ requests, limit }: LiveRequestTrackerProps)
             )}
           </AnimatePresence>
 
-          {/* Active Orders */}
+          {/* Active Orders — Tactile Depth Stack when 2+ active */}
           {hasActive && (
-            <div className="space-y-2.5">
-              <AnimatePresence mode="popLayout" initial={false}>
-                {activeRequests.map((req) => (
-                  <ActiveOrderCard
-                    key={req.id}
-                    req={req}
-                    nowMs={nowMs}
-                    isCelebrating={celebratingIds.has(req.id)}
-                    prefersReducedMotion={prefersReducedMotion}
-                  />
-                ))}
-              </AnimatePresence>
-            </div>
+            <OrderDepthStack
+              activeRequests={activeRequests}
+              expanded={stackExpanded}
+              onToggleExpand={() => setStackExpanded((prev) => !prev)}
+              renderCard={(req) => (
+                <ActiveOrderCard
+                  key={req.id}
+                  req={req}
+                  nowMs={nowMs}
+                  isCelebrating={celebratingIds.has(req.id)}
+                  prefersReducedMotion={prefersReducedMotion}
+                  isDocVisible={isDocVisible}
+                />
+              )}
+              getPeekTitle={(req) => loc(req.title)}
+              getPeekStatus={(req) => {
+                const state = resolveOrderTrackState(req.status, false, 0, false);
+                return t(state.pillLabelKey);
+              }}
+              moreActiveLabel={t("tracker.moreActive")}
+              expandAriaLabel={t("tracker.expandStack")}
+              prefersReducedMotion={prefersReducedMotion}
+            />
           )}
 
           {/* Tidy Collapsible Completed Section */}
@@ -780,7 +805,7 @@ export function LiveRequestTracker({ requests, limit }: LiveRequestTrackerProps)
                 </div>
                 <motion.span
                   animate={{ rotate: completedOpen ? 180 : 0 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ duration: 0.2, ease: EASE_ARCHITECTURAL }}
                   className="flex text-[var(--text-muted)]"
                 >
                   <ChevronDown className="h-3.5 w-3.5" />
@@ -797,7 +822,7 @@ export function LiveRequestTracker({ requests, limit }: LiveRequestTrackerProps)
                     exit={
                       prefersReducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }
                     }
-                    transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.25, ease: EASE_ARCHITECTURAL }}
                     className="overflow-hidden"
                   >
                     <div className="space-y-2 pt-2.5">

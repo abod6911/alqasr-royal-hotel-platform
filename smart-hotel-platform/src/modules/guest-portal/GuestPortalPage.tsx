@@ -22,6 +22,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { ThemeToggleButton } from "../../components/ThemeToggleButton";
+import { BrandLogo } from "../../components/common/BrandLogo";
 import { useFeatureFlags } from "../../contexts/FeatureFlagsContext";
 import { useHotelStore, type SubmitRequestOutcome } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
@@ -1015,12 +1016,15 @@ export function GuestPortalPage() {
         <div className="mx-auto flex max-w-[480px] items-center justify-between gap-2 px-4 py-3">
           {activeSection === "home" ? (
             <div className="flex min-w-0 items-center gap-2.5">
-              {state.settings.logoImageUrl && (
+              {state.settings.logoImageUrl ? (
                 <img
                   src={state.settings.logoImageUrl}
                   alt={loc(state.settings.hotelName)}
+                  data-intro-logo-target="guest-header"
                   className="h-8 w-8 rounded-[10px] object-cover"
                 />
+              ) : (
+                <BrandLogo size={34} introTarget="guest-header" />
               )}
               <div className="min-w-0">
                 <div className="flex items-center gap-2">

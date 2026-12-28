@@ -95,6 +95,7 @@ export const UI_TRANSLATIONS: TranslationDictionary = {
   "tracker.received": { ar: "تم الاستلام", en: "Received", fr: "Reçu", tr: "Alındı" },
   "tracker.in_progress": { ar: "قيد التجهيز", en: "Preparing", fr: "En préparation", tr: "Hazırlanıyor" },
   "tracker.ready_for_delivery": { ar: "جاهز للتوصيل", en: "Ready for Delivery", fr: "Prêt à livrer", tr: "Teslimata hazır" },
+  "tracker.ready_step": { ar: "جاهز للتوصيل", en: "Ready", fr: "Prêt", tr: "Hazır" },
   "tracker.on_the_way": { ar: "في الطريق", en: "On the way", fr: "En route", tr: "Yolda" },
   "tracker.completed": { ar: "مكتمل", en: "Delivered", fr: "Livré", tr: "Tamamlandı" },
   "tracker.approved": { ar: "تمت الموافقة", en: "Approved", fr: "Approuvé", tr: "Onaylandı" },
@@ -105,6 +106,9 @@ export const UI_TRANSLATIONS: TranslationDictionary = {
   "tracker.allDoneShort": { ar: "مكتمل", en: "All done", fr: "Terminé", tr: "Tamam" },
   "tracker.deliveredAt": { ar: "تم الإنهاء", en: "Finished", fr: "Terminé", tr: "Tamamlandı" },
   "tracker.allStagesDone": { ar: "اكتملت جميع المراحل بنجاح", en: "All stages completed", fr: "Toutes les étapes terminées", tr: "Tüm aşamalar tamamlandı" },
+  "tracker.expandStack": { ar: "عرض جميع الطلبات النشطة", en: "Show all active orders", fr: "Voir toutes les commandes actives", tr: "Tüm aktif talepleri göster" },
+  "tracker.collapseStack": { ar: "طي الطلبات", en: "Collapse stack", fr: "Réduire", tr: "Daralt" },
+  "tracker.moreActive": { ar: "طلب آخر نشط", en: "more active", fr: "autre en cours", tr: "diğer aktif" },
 
   // Quick Requests, DND & Maintenance
   "requests.dndTitle": { ar: "عدم الإزعاج (DND)", en: "Do Not Disturb", fr: "Ne pas déranger", tr: "Rahatsız etmeyin" },

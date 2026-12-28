@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { DemoSwitcherBar } from "./components/DemoSwitcherBar";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { CinematicLogoIntro } from "./components/common/CinematicLogoIntro";
 import { FeatureFlagsProvider, useFeatureFlags } from "./contexts/FeatureFlagsContext";
 import { HotelStoreProvider } from "./contexts/HotelStoreContext";
 import { LanguageProvider } from "./contexts/LanguageContext";
@@ -116,6 +117,7 @@ export function App() {
               <Route path="/*" element={<ProductionAppRoutes />} />
             </Routes>
           </Suspense>
+          <CinematicLogoIntro />
         </BrowserRouter>
       </LanguageProvider>
     </ErrorBoundary>

@@ -12,6 +12,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { ThemeToggleButton } from "../../components/ThemeToggleButton";
+import { BrandLogo } from "../../components/common/BrandLogo";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import type { RoomCategory } from "../../types/hotel";
@@ -82,6 +83,16 @@ export function PublicWebsitePage() {
       <header className="surface-glass sticky top-0 z-30 border-b">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
+            {state.settings.logoImageUrl ? (
+              <img
+                src={state.settings.logoImageUrl}
+                alt={loc(state.settings.hotelName)}
+                data-intro-logo-target="site-header"
+                className="h-9 w-9 rounded-[12px] object-cover"
+              />
+            ) : (
+              <BrandLogo size={36} introTarget="site-header" />
+            )}
             <span className="font-editorial text-2xl font-bold tracking-wider text-[var(--accent-gold)]">
               {state.settings.logoText}
             </span>

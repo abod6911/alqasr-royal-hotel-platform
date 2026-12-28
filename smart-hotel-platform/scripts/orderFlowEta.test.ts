@@ -10,6 +10,10 @@ import {
 } from "../src/utils/requestEta.ts";
 import { isRequestVisibleToRole } from "../src/config/staffRoles.ts";
 import { parseCrossTabSyncPayload } from "../src/services/dataService.ts";
+import {
+  resolveHospitalityIconKind,
+  resolveOrderTrackState,
+} from "../src/modules/guest-portal/order-tracking/orderTrackingMeta.ts";
 import type { GuestRequest, HotelPlatformState } from "../src/types/hotel.ts";
 
 const T0 = Date.parse("2026-12-26T05:00:00.000Z");
@@ -201,5 +205,74 @@ describe("Cross-tab sync payload validation & echo prevention", () => {
   it("ignores malformed JSON safely", () => {
     assert.equal(parseCrossTabSyncPayload("{bad json", "tab-A"), null);
     assert.equal(parseCrossTabSyncPayload(null, "tab-A"), null);
+  });
+});
+
+describe("Live Concierge Track status-to-stepper sync & hospitality icon mapping", () => {
+  it("maps all 7 RequestStatus values truthfully without ready/on_the_way mismatch", () => {
+    const received = resolveOrderTrackState("received", false, 50, false);
+    assert.equal(received.activeStepIndex, 0);
+    assert.equal(received.passedUpToIndex, -1);
+    assert.deepEqual(received.segments, [0, 0, 0]);
+    assert.equal(received.tone, "emerald");
+    assert.ok(received.journeyPercent >= 10 && received.journeyPercent <= 24);
+
+    const preparing = resolveOrderTrackState("in_progress", false, 50, false);
+    assert.equal(preparing.activeStepIndex, 1);
+    assert.equal(preparing.passedUpToIndex, 0);
+    assert.deepEqual(preparing.segments, [1, 0, 0]);
+    assert.equal(preparing.tone, "emerald");
+    assert.ok(preparing.journeyPercent >= 28 && preparing.journeyPercent <= 56);
+
+    const ready = resolveOrderTrackState("ready_for_delivery", false, 50, false);
+    assert.equal(ready.activeStepIndex, 2);
+    assert.equal(ready.passedUpToIndex, 1);
+    assert.equal(ready.step2LabelKey, "tracker.ready_step");
+    assert.equal(ready.pillLabelKey, "tracker.ready_for_delivery");
+    assert.equal(ready.stageHintKey, "eta.readyForPickup");
+    assert.equal(ready.tone, "amber");
+    assert.deepEqual(ready.segments, [1, 1, 0]);
+    assert.ok(ready.journeyPercent >= 60 && ready.journeyPercent <= 72);
+
+    const onTheWay = resolveOrderTrackState("on_the_way", false, 50, false);
+    assert.equal(onTheWay.activeStepIndex, 2);
+    assert.equal(onTheWay.passedUpToIndex, 1);
+    assert.equal(onTheWay.step2LabelKey, "tracker.on_the_way");
+    assert.equal(onTheWay.pillLabelKey, "tracker.on_the_way");
+    assert.equal(onTheWay.stageHintKey, "eta.onTheWaySoon");
+    assert.equal(onTheWay.tone, "emerald");
+    assert.deepEqual(onTheWay.segments, [1, 1, 0]);
+    assert.ok(onTheWay.journeyPercent >= 76 && onTheWay.journeyPercent <= 95);
+
+    const completed = resolveOrderTrackState("completed", false, 100, false);
+    assert.equal(completed.activeStepIndex, 3);
+    assert.equal(completed.passedUpToIndex, 3);
+    assert.equal(completed.journeyPercent, 100);
+    assert.deepEqual(completed.segments, [1, 1, 1]);
+    assert.equal(completed.isComplete, true);
+
+    const approved = resolveOrderTrackState("approved", false, 100, false);
+    assert.equal(approved.pillLabelKey, "tracker.approved");
+    assert.equal(approved.isComplete, true);
+
+    const declined = resolveOrderTrackState("declined", false, 0, false);
+    assert.equal(declined.activeStepIndex, -1);
+    assert.equal(declined.isTerminal, true);
+    assert.equal(declined.isComplete, false);
+    assert.equal(declined.journeyPercent, 0);
+
+    // Strictly monotonic journey progression across active stages
+    assert.ok(received.journeyPercent < preparing.journeyPercent);
+    assert.ok(preparing.journeyPercent < ready.journeyPercent);
+    assert.ok(ready.journeyPercent < onTheWay.journeyPercent);
+    assert.ok(onTheWay.journeyPercent < completed.journeyPercent);
+  });
+
+  it("maps hotel departments and kinds to bespoke hospitality icons", () => {
+    assert.equal(resolveHospitalityIconKind("kitchen", "room_service"), "cloche");
+    assert.equal(resolveHospitalityIconKind("room_service", "quick_request"), "cloche");
+    assert.equal(resolveHospitalityIconKind("housekeeping", "quick_request"), "linens");
+    assert.equal(resolveHospitalityIconKind("reception", "upsell"), "bell");
+    assert.equal(resolveHospitalityIconKind("maintenance", "maintenance"), "bell");
   });
 });

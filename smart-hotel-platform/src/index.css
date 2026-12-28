@@ -149,6 +149,19 @@ html[data-font-style="modern"] .font-editorial {
   animation: pulse-soft 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+/* ── OBSIDIAN Cinematic Logo Intro ── */
+html[data-obsidian-intro="active"] [data-intro-logo-target] {
+  opacity: 0 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="obsidian-logo-intro"],
+  [data-testid="obsidian-logo-intro"] * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 /* Custom sleek scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
