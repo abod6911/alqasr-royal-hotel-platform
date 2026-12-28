@@ -14,24 +14,12 @@
       property="og:description"
       content="Quiet-luxury digital guest portal, live request tracking, room service, Wi-Fi QR, Qibla compass, and isolated department portals."
     />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23121216'/%3E%3Crect x='4' y='4' width='56' height='56' rx='13' fill='none' stroke='%23D4AF37' stroke-width='2' stroke-opacity='0.65'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='Georgia,serif' font-weight='700' font-size='34' fill='%23D4AF37'%3EV%3C/text%3E%3C/svg%3E"
-    />
+    <meta property="og:image" content="/obsidian-logo.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
+    <link rel="shortcut icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <script src="/theme-init.js"></script>
-    <script>
-      (function () {
-        try {
-          var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-          var replay = /[?&]replayIntro=1(?:&|$)/.test(window.location.search || '');
-          var seen = window.sessionStorage && window.sessionStorage.getItem('obsidian_intro_seen') === '1';
-          if (!reduced && (replay || !seen)) {
-            document.documentElement.setAttribute('data-obsidian-intro-pending', '1');
-          }
-        } catch (e) {}
-      })();
-    </script>
     <style>
       html[data-obsidian-intro-pending="1"] body {
         background-color: #050505 !important;

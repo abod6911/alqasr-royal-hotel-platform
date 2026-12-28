@@ -18,3 +18,14 @@
     if (meta) meta.setAttribute("content", isDark ? "#09090B" : "#F7F7F5");
   } catch (e) {}
 })();
+
+(function () {
+  try {
+    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var replay = /[?&]replayIntro=1(?:&|$)/.test(window.location.search || '');
+    var seen = window.sessionStorage && window.sessionStorage.getItem('obsidian_intro_seen') === '1';
+    if (!reduced && (replay || !seen)) {
+      document.documentElement.setAttribute('data-obsidian-intro-pending', '1');
+    }
+  } catch (e) {}
+})();
