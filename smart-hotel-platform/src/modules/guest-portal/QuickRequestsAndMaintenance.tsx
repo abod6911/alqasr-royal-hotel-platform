@@ -1,27 +1,41 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Bed,
   BedDouble,
   BellOff,
   Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
   ConciergeBell,
   Droplets,
   Flame,
   Lightbulb,
   Loader2,
+  Minus,
   MoonStar,
+  Plus,
   Shirt,
   Snowflake,
   Tv,
   Utensils,
   Wind,
   Wrench,
+  X,
 } from "lucide-react";
 import { useHotelStore } from "../../contexts/HotelStoreContext";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { MAX_MAINTENANCE_PHOTO_BYTES } from "../../services/supabaseGuestService";
 import type { LocalizedText, RequestDepartment, Room } from "../../types/hotel";
+import {
+  DELIVERY_PREFERENCE_LABELS,
+  QUICK_AMENITY_DEFINITIONS,
+  adjustAmenityQuantity,
+  buildDepartmentServicePayloads,
+  toggleAmenitySelection,
+  type DeliveryPreferenceKey,
+} from "./serviceRequestBatch";
 
 export interface AsyncGuestRequestPayload {
   kind: "quick_request" | "maintenance";
@@ -46,68 +60,30 @@ interface QuickRequestsAndMaintenanceProps {
     blob: Blob,
     contentType: string
   ) => Promise<{ ok: true; path: string } | { ok: false; errorMessage: string }>;
+  onPendingSelectionChange?: (hasSelection: boolean) => void;
 }
 
-const QUICK_AMENITIES: Array<{
-  id: string;
-  icon: typeof Bed;
-  department: RequestDepartment;
-  title: LocalizedText;
-}> = [
-  {
-    id: "pillows",
-    icon: Bed,
-    department: "housekeeping",
-    title: { ar: "وسائد إضافية", en: "Extra Pillows", fr: "Oreillers supplémentaires", tr: "Ekstra Yastık" },
-  },
-  {
-    id: "towels",
-    icon: Shirt,
-    department: "housekeeping",
-    title: { ar: "مناشف نظيفة", en: "Fresh Towels", fr: "Serviettes propres", tr: "Temiz Havlu" },
-  },
-  {
-    id: "iron",
-    icon: Flame,
-    department: "housekeeping",
-    title: { ar: "مكواة وطاولة كي", en: "Iron & Board", fr: "Fer et planche à repasser", tr: "Ütü ve Ütü Masası" },
-  },
-  {
-    id: "water",
-    icon: Droplets,
-    department: "room_service",
-    title: { ar: "مياه شرب", en: "Drinking Water", fr: "Eau potable", tr: "İçme Suyu" },
-  },
-  {
-    id: "tray_pickup",
-    icon: ConciergeBell,
-    department: "room_service",
-    title: { ar: "سحب صينية الطعام", en: "Clear Dining Tray", fr: "Débarrasser le plateau", tr: "Tepsi Topla" },
-  },
-  {
-    id: "ice",
-    icon: Snowflake,
-    department: "room_service",
-    title: { ar: "مكعبات ثلج", en: "Ice Bucket", fr: "Seau à glace", tr: "Buz Kovası" },
-  },
-  {
-    id: "cutlery",
-    icon: Utensils,
-    department: "room_service",
-    title: { ar: "أدوات مائدة وكؤوس", en: "Cutlery & Glasses", fr: "Couverts et verres", tr: "Çatal Bıçak & Bardak" },
-  },
-  {
-    id: "prayer",
-    icon: MoonStar,
-    department: "housekeeping",
-    title: { ar: "سجادة صلاة", en: "Prayer Mat", fr: "Tapis de prière", tr: "Seccade" },
-  },
-  {
-    id: "clean",
-    icon: BedDouble,
-    department: "housekeeping",
-    title: { ar: "تنظيف الغرفة الآن", en: "Clean Room Now", fr: "Nettoyer la chambre maintenant", tr: "Odayı Şimdi Temizle" },
-  },
+const AMENITY_ICONS: Record<string, typeof Bed> = {
+  pillows: Bed,
+  towels: Shirt,
+  iron: Flame,
+  water: Droplets,
+  tray_pickup: ConciergeBell,
+  ice: Snowflake,
+  cutlery: Utensils,
+  prayer: MoonStar,
+  clean: BedDouble,
+};
+
+const QUICK_AMENITIES = QUICK_AMENITY_DEFINITIONS.map((def) => ({
+  ...def,
+  icon: AMENITY_ICONS[def.id] ?? ConciergeBell,
+}));
+
+const DELIVERY_PREF_KEYS: DeliveryPreferenceKey[] = [
+  "leave_at_door",
+  "in_15_min",
+  "when_convenient",
 ];
 
 const MAINT_CATEGORIES: Array<{
@@ -198,14 +174,22 @@ export function QuickRequestsAndMaintenance({
   onSubmitRequestAsync,
   onToggleDndAsync,
   onUploadPhotoAsync,
+  onPendingSelectionChange,
 }: QuickRequestsAndMaintenanceProps) {
   const { submitRequest, toggleRoomDnd } = useHotelStore();
   const { t, loc, lang } = useLanguage();
+  const prefersReducedMotion = useReducedMotion() ?? false;
   const isAr = lang === "ar";
   const isRemoteUpload = Boolean(onUploadPhotoAsync);
 
-  const [justRequestedId, setJustRequestedId] = useState<string | null>(null);
-  const [submittingQuickId, setSubmittingQuickId] = useState<string | null>(null);
+  const [selectedItems, setSelectedItems] = useState<Record<string, number>>({});
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [deliveryPref, setDeliveryPref] = useState<DeliveryPreferenceKey | null>(null);
+  const [serviceNote, setServiceNote] = useState("");
+  const [submittingQuick, setSubmittingQuick] = useState(false);
+  const [recentlySentIds, setRecentlySentIds] = useState<string[]>([]);
+  const sentTimerRef = useRef<number | null>(null);
+
   const [maintCategory, setMaintCategory] = useState<
     "ac" | "lighting" | "plumbing" | "tv_wifi" | "other"
   >("ac");
@@ -222,11 +206,52 @@ export function QuickRequestsAndMaintenance({
   const [optimisticDnd, setOptimisticDnd] = useState<boolean | null>(null);
   const previewUrlRef = useRef<string | null>(null);
 
+  const selectedEntries = useMemo(
+    () =>
+      QUICK_AMENITIES.filter((item) => (selectedItems[item.id] ?? 0) > 0).map(
+        (item) => ({
+          item,
+          qty: selectedItems[item.id] ?? 0,
+        })
+      ),
+    [selectedItems]
+  );
+
+  const totalUnits = useMemo(
+    () => selectedEntries.reduce((sum, entry) => sum + entry.qty, 0),
+    [selectedEntries]
+  );
+
+  useEffect(() => {
+    onPendingSelectionChange?.(selectedEntries.length > 0);
+  }, [selectedEntries.length, onPendingSelectionChange]);
+
+  useEffect(() => {
+    return () => {
+      onPendingSelectionChange?.(false);
+    };
+  }, [onPendingSelectionChange]);
+
+  useEffect(() => {
+    if (!detailsOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDetailsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [detailsOpen]);
+
   useEffect(() => {
     return () => {
       if (previewUrlRef.current) {
         URL.revokeObjectURL(previewUrlRef.current);
         previewUrlRef.current = null;
+      }
+      if (sentTimerRef.current !== null) {
+        window.clearTimeout(sentTimerRef.current);
+        sentTimerRef.current = null;
       }
     };
   }, []);
@@ -248,59 +273,136 @@ export function QuickRequestsAndMaintenance({
     }
   }, [serverDnd, optimisticDnd]);
 
-  const handleQuickAmenity = async (item: (typeof QUICK_AMENITIES)[number]) => {
-    if (submittingQuickId) return;
-
-    if (onSubmitRequestAsync) {
-      setSubmittingQuickId(item.id);
-      try {
-        const result = await onSubmitRequestAsync({
-          kind: "quick_request",
-          department: item.department,
-          title: item.title,
-          originalText: loc(item.title),
-        });
-        if (!result.ok) {
-          onFeedback(result.errorMessage || t("guest.requestFailed"), "error");
-          return;
-        }
-        setJustRequestedId(item.id);
-        window.setTimeout(() => setJustRequestedId(null), 1600);
-        onFeedback(`${t("requests.sentTo")} ${t(`dept.${item.department}`)}`, "success", true);
-      } finally {
-        setSubmittingQuickId(null);
+  const handleToggleAmenity = (id: string) => {
+    if (submittingQuick) return;
+    setSelectedItems((prev) => {
+      const next = toggleAmenitySelection(prev, id);
+      if (Object.keys(next).length === 0) {
+        setDetailsOpen(false);
       }
-      return;
-    }
-
-    const outcome = submitRequest({
-      roomNumber: room.roomNumber,
-      kind: "quick_request",
-      department: item.department,
-      title: item.title,
-      originalLang: lang,
-      originalText: loc(item.title),
+      return next;
     });
-    if (!outcome.ok) {
-      if (outcome.errorCode === "rate_limit_burst") {
-        onFeedback(
-          t("security.rateBurst").replace("{s}", String(outcome.retryAfterSeconds ?? 15)),
-          "error"
-        );
-      } else if (outcome.errorCode === "rate_limit_duplicate") {
-        onFeedback(
-          t("security.rateDuplicate").replace(
-            "{s}",
-            String(outcome.retryAfterSeconds ?? 10)
-          ),
-          "error"
-        );
+  };
+
+  const handleAdjustQty = (id: string, delta: number, maxQty = 5) => {
+    if (submittingQuick) return;
+    setSelectedItems((prev) => {
+      const next = adjustAmenityQuantity(prev, id, delta, maxQty);
+      if (Object.keys(next).length === 0) {
+        setDetailsOpen(false);
       }
-      return;
+      return next;
+    });
+  };
+
+  const handleClearSelection = () => {
+    if (submittingQuick) return;
+    setSelectedItems({});
+    setDetailsOpen(false);
+    setDeliveryPref(null);
+    setServiceNote("");
+  };
+
+  const markRecentlySent = (ids: string[]) => {
+    if (ids.length === 0) return;
+    setRecentlySentIds(ids);
+    if (sentTimerRef.current !== null) {
+      window.clearTimeout(sentTimerRef.current);
     }
-    setJustRequestedId(item.id);
-    window.setTimeout(() => setJustRequestedId(null), 1600);
-    onFeedback(`${t("requests.sentTo")} ${t(`dept.${item.department}`)}`, "success", true);
+    sentTimerRef.current = window.setTimeout(() => {
+      setRecentlySentIds([]);
+      sentTimerRef.current = null;
+    }, 2200);
+  };
+
+  const handleConfirmQuickRequests = async () => {
+    if (submittingQuick || selectedEntries.length === 0) return;
+
+    const payloads = buildDepartmentServicePayloads(selectedItems, lang, {
+      deliveryPref,
+      note: serviceNote,
+    });
+    if (payloads.length === 0) return;
+
+    setSubmittingQuick(true);
+    const succeededDepts: RequestDepartment[] = [];
+    const succeededItemIds: string[] = [];
+    let firstError: string | null = null;
+
+    try {
+      for (const payload of payloads) {
+        if (onSubmitRequestAsync) {
+          const result = await onSubmitRequestAsync({
+            kind: "quick_request",
+            department: payload.department,
+            title: payload.title,
+            originalText: payload.originalText,
+          });
+          if (!result.ok) {
+            firstError = firstError ?? (result.errorMessage || t("guest.requestFailed"));
+            continue;
+          }
+          succeededDepts.push(payload.department);
+          succeededItemIds.push(...payload.itemIds);
+        } else {
+          const outcome = submitRequest({
+            roomNumber: room.roomNumber,
+            kind: "quick_request",
+            department: payload.department,
+            title: payload.title,
+            originalLang: lang,
+            originalText: payload.originalText,
+          });
+          if (!outcome.ok) {
+            if (outcome.errorCode === "rate_limit_burst") {
+              firstError =
+                firstError ??
+                t("security.rateBurst").replace(
+                  "{s}",
+                  String(outcome.retryAfterSeconds ?? 15)
+                );
+            } else if (outcome.errorCode === "rate_limit_duplicate") {
+              firstError =
+                firstError ??
+                t("security.rateDuplicate").replace(
+                  "{s}",
+                  String(outcome.retryAfterSeconds ?? 10)
+                );
+            } else {
+              firstError = firstError ?? t("guest.requestFailed");
+            }
+            continue;
+          }
+          succeededDepts.push(payload.department);
+          succeededItemIds.push(...payload.itemIds);
+        }
+      }
+
+      if (succeededItemIds.length > 0) {
+        setSelectedItems((prev) => {
+          const next = { ...prev };
+          for (const id of succeededItemIds) {
+            delete next[id];
+          }
+          return next;
+        });
+        markRecentlySent(succeededItemIds);
+      }
+
+      if (!firstError && succeededDepts.length > 0) {
+        setDeliveryPref(null);
+        setServiceNote("");
+        setDetailsOpen(false);
+        const deptNames = Array.from(new Set(succeededDepts))
+          .map((d) => t(`dept.${d}`))
+          .join(isAr ? " و " : " & ");
+        onFeedback(`${t("requests.sentTo")} ${deptNames}`, "success", true);
+      } else if (firstError) {
+        onFeedback(firstError, "error");
+      }
+    } finally {
+      setSubmittingQuick(false);
+    }
   };
 
   const handleDndToggle = async () => {
@@ -461,9 +563,15 @@ export function QuickRequestsAndMaintenance({
 
   const showServices = mode === "all" || mode === "services";
   const showMaintenance = mode === "all" || mode === "maintenance";
+  const hasSelection = showServices && selectedEntries.length > 0;
+  const summaryLabel = selectedEntries
+    .map(({ item, qty }) => (qty > 1 ? `${loc(item.title)} × ${qty}` : loc(item.title)))
+    .join(isAr ? "، " : ", ");
+  const singleEntryDept =
+    selectedEntries.length === 1 ? t(`dept.${selectedEntries[0].item.department}`) : null;
 
   return (
-    <div className="space-y-4">
+    <div className={`space-y-4 ${hasSelection ? "pb-36" : ""}`}>
       {showServices && (
         <>
           {/* Live DND Toggle */}
@@ -507,30 +615,61 @@ export function QuickRequestsAndMaintenance({
             </div>
           </section>
 
-          {/* One-Tap Quick Requests */}
+          {/* Select-Then-Confirm Suite Requests */}
           <section className="surface-card squircle-card p-4">
-            <h3 className="mb-3 text-sm font-bold text-[var(--text-primary)]">
-              {t("requests.quickTitle")}
-            </h3>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                {t("requests.quickTitle")}
+              </h3>
+              {hasSelection ? (
+                <button
+                  type="button"
+                  disabled={submittingQuick}
+                  onClick={handleClearSelection}
+                  className="text-[11px] font-semibold text-[var(--text-secondary)] transition hover:text-[var(--text-primary)] disabled:opacity-50"
+                >
+                  <span className="tabular-nums">
+                    {t("requests.selectedCount").replace("{n}", String(totalUnits))}
+                  </span>
+                  <span className="mx-1.5 text-[var(--text-muted)]">·</span>
+                  <span className="underline underline-offset-2">
+                    {t("requests.clearSelection")}
+                  </span>
+                </button>
+              ) : (
+                <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                  {t("requests.selectHint")}
+                </span>
+              )}
+            </div>
+
             <div className="grid grid-cols-2 gap-2.5">
               {QUICK_AMENITIES.map((item) => {
                 const Icon = item.icon;
-                const done = justRequestedId === item.id;
+                const qty = selectedItems[item.id] ?? 0;
+                const isSelected = qty > 0;
+                const isRecentlySent = !isSelected && recentlySentIds.includes(item.id);
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    disabled={submittingQuickId !== null}
-                    onClick={() => handleQuickAmenity(item)}
-                    className={`flex min-h-[86px] flex-col items-center justify-center gap-2 rounded-[16px] border p-3 text-center transition active:scale-95 disabled:opacity-60 ${
-                      done
+                    aria-pressed={isSelected}
+                    disabled={submittingQuick}
+                    onClick={() => handleToggleAmenity(item.id)}
+                    className={`relative flex min-h-[92px] flex-col items-center justify-center gap-2 rounded-[16px] border p-3 text-center transition active:scale-[0.98] disabled:opacity-60 ${
+                      isSelected
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-soft)] text-[var(--text-primary)] shadow-xs"
+                        : isRecentlySent
                         ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                        : "border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 text-[var(--text-primary)] hover:bg-[var(--accent-soft)]"
+                        : "border-[var(--border-hairline)] bg-[var(--bg-canvas)]/70 text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--accent-soft)]"
                     }`}
                   >
-                    {submittingQuickId === item.id ? (
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    ) : done ? (
+                    {isSelected && (
+                      <span className="absolute end-2.5 top-2.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[var(--accent-primary)] px-1 text-[10px] font-bold text-[var(--accent-primary-ink)] tabular-nums">
+                        {qty > 1 ? qty : <Check className="h-3 w-3" />}
+                      </span>
+                    )}
+                    {isRecentlySent ? (
                       <Check className="h-5 w-5" />
                     ) : (
                       <Icon className="h-5 w-5" />
@@ -543,6 +682,233 @@ export function QuickRequestsAndMaintenance({
               })}
             </div>
           </section>
+
+          {/* Docked Concierge Confirmation Tray */}
+          <AnimatePresence>
+            {hasSelection && detailsOpen && (
+              <motion.div
+                key="service-tray-backdrop"
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={() => setDetailsOpen(false)}
+                aria-hidden="true"
+                className="fixed inset-0 z-30 bg-black/25 backdrop-blur-[1px]"
+              />
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {hasSelection && (
+              <motion.div
+                key="service-confirm-tray"
+                initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 18 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 18 }}
+                transition={
+                  prefersReducedMotion
+                    ? { duration: 0.01 }
+                    : { type: "spring", stiffness: 420, damping: 32 }
+                }
+                role="region"
+                aria-label={t("requests.quickTitle")}
+                className="fixed inset-x-3 bottom-[84px] z-40 mx-auto max-w-[456px]"
+              >
+                <div className="surface-elevated rounded-[20px] border border-[var(--border-strong)] p-3.5 shadow-[var(--shadow-float)]">
+                  <AnimatePresence initial={false}>
+                    {detailsOpen && (
+                      <motion.div
+                        key="service-tray-details"
+                        initial={
+                          prefersReducedMotion
+                            ? { opacity: 1 }
+                            : { opacity: 0, height: 0 }
+                        }
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={
+                          prefersReducedMotion
+                            ? { opacity: 0 }
+                            : { opacity: 0, height: 0 }
+                        }
+                        transition={{ duration: prefersReducedMotion ? 0.01 : 0.2 }}
+                        className="overflow-hidden"
+                      >
+                        <div className="mb-3 space-y-3 border-b border-[var(--border-hairline)] pb-3">
+                          <div className="max-h-[34vh] space-y-2 overflow-y-auto pe-0.5">
+                            {selectedEntries.map(({ item, qty }) => {
+                              const Icon = item.icon;
+                              const maxQty = item.maxQty ?? 5;
+                              return (
+                                <div
+                                  key={item.id}
+                                  className="flex items-center justify-between gap-2.5 rounded-[12px] bg-[var(--bg-muted)]/70 px-3 py-2"
+                                >
+                                  <div className="flex min-w-0 items-center gap-2.5">
+                                    <Icon className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+                                    <div className="min-w-0">
+                                      <p className="truncate text-xs font-semibold text-[var(--text-primary)]">
+                                        {loc(item.title)}
+                                      </p>
+                                      <p className="truncate text-[10px] text-[var(--text-muted)]">
+                                        {t(`dept.${item.department}`)}
+                                      </p>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex shrink-0 items-center gap-1.5">
+                                    {item.countable && (
+                                      <div className="flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-0.5">
+                                        <button
+                                          type="button"
+                                          disabled={submittingQuick}
+                                          onClick={() => handleAdjustQty(item.id, -1, maxQty)}
+                                          aria-label={`${t("common.delete")} ${loc(item.title)}`}
+                                          className="flex h-[30px] w-[30px] items-center justify-center rounded-full text-[var(--text-primary)] transition hover:bg-[var(--accent-soft)] disabled:opacity-50"
+                                        >
+                                          <Minus className="h-3.5 w-3.5" />
+                                        </button>
+                                        <span className="min-w-[18px] text-center text-xs font-bold tabular-nums text-[var(--text-primary)]">
+                                          {qty}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          disabled={submittingQuick || qty >= maxQty}
+                                          onClick={() => handleAdjustQty(item.id, 1, maxQty)}
+                                          aria-label={`${t("dining.addToCart")} ${loc(item.title)}`}
+                                          className="flex h-[30px] w-[30px] items-center justify-center rounded-full text-[var(--text-primary)] transition hover:bg-[var(--accent-soft)] disabled:opacity-40"
+                                        >
+                                          <Plus className="h-3.5 w-3.5" />
+                                        </button>
+                                      </div>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={submittingQuick}
+                                      onClick={() => handleToggleAmenity(item.id)}
+                                      aria-label={`${t("common.cancel")} ${loc(item.title)}`}
+                                      className="flex h-[30px] w-[30px] items-center justify-center rounded-full text-[var(--text-muted)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                                    >
+                                      <X className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <p className="text-[11px] font-medium text-[var(--text-muted)]">
+                              {t("requests.timingLabel")}
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {DELIVERY_PREF_KEYS.map((prefKey) => {
+                                const active = deliveryPref === prefKey;
+                                return (
+                                  <button
+                                    key={prefKey}
+                                    type="button"
+                                    aria-pressed={active}
+                                    disabled={submittingQuick}
+                                    onClick={() =>
+                                      setDeliveryPref((prev) =>
+                                        prev === prefKey ? null : prefKey
+                                      )
+                                    }
+                                    className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition disabled:opacity-50 ${
+                                      active
+                                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-ink)]"
+                                        : "border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                                    }`}
+                                  >
+                                    {loc(DELIVERY_PREFERENCE_LABELS[prefKey])}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <input
+                            type="text"
+                            maxLength={140}
+                            value={serviceNote}
+                            disabled={submittingQuick}
+                            onChange={(e) => setServiceNote(e.target.value)}
+                            placeholder={t("requests.notePlaceholder")}
+                            className="w-full rounded-[12px] border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-3 py-2 text-xs text-[var(--text-primary)] outline-none placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] disabled:opacity-60"
+                          />
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Compact Summary & Explicit Confirm Action */}
+                  <div className="flex items-center justify-between gap-2 pb-2.5">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-bold text-[var(--text-primary)]">
+                        {summaryLabel}
+                      </p>
+                      {singleEntryDept && (
+                        <p className="truncate text-[10px] text-[var(--text-muted)]">
+                          {singleEntryDept}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={submittingQuick}
+                        aria-expanded={detailsOpen}
+                        onClick={() => setDetailsOpen((prev) => !prev)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                      >
+                        <span>
+                          {detailsOpen
+                            ? t("requests.hideOptions")
+                            : t("requests.customizeBtn")}
+                        </span>
+                        {detailsOpen ? (
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        ) : (
+                          <ChevronUp className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={submittingQuick}
+                        onClick={handleClearSelection}
+                        aria-label={t("requests.clearSelection")}
+                        className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={submittingQuick}
+                    onClick={() => void handleConfirmQuickRequests()}
+                    className="btn-primary inline-flex w-full items-center justify-center gap-2 rounded-[14px] py-3 text-sm font-bold disabled:opacity-50"
+                  >
+                    {submittingQuick && <Loader2 className="h-4 w-4 animate-spin" />}
+                    <span>
+                      {submittingQuick
+                        ? t("requests.sending")
+                        : totalUnits === 1
+                        ? t("requests.confirmSingle")
+                        : t("requests.confirmMultiple").replace(
+                            "{n}",
+                            String(totalUnits)
+                          )}
+                    </span>
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </>
       )}
 

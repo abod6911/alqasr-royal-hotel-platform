@@ -129,6 +129,7 @@ export function GuestPortalPage() {
     showTrackCta?: boolean;
   } | null>(null);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [servicesSelectionActive, setServicesSelectionActive] = useState(false);
   const [pinVerified, setPinVerified] = useState(isSandboxDemo);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
@@ -511,6 +512,9 @@ export function GuestPortalPage() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
+    if (activeSection !== "services") {
+      setServicesSelectionActive(false);
+    }
   }, [activeSection]);
 
   useEffect(() => {
@@ -1257,6 +1261,7 @@ export function GuestPortalPage() {
                 room={room}
                 mode="services"
                 onFeedback={(msg, kind, cta) => showToast(msg, kind, cta)}
+                onPendingSelectionChange={setServicesSelectionActive}
                 onSubmitRequestAsync={
                   isSupabaseMode
                     ? (payload: AsyncGuestRequestPayload) =>
@@ -1390,7 +1395,10 @@ export function GuestPortalPage() {
         settings={state.settings}
         open={supportOpen}
         onOpenChange={setSupportOpen}
-        hideFloatingButton={activeSection === "home"}
+        hideFloatingButton={
+          activeSection === "home" ||
+          (activeSection === "services" && servicesSelectionActive)
+        }
         onFeedback={(msg, kind) => showToast(msg, kind, kind !== "error")}
         onSubmitMessageAsync={
           isSupabaseMode
