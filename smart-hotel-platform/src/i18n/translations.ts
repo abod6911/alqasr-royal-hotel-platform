@@ -150,6 +150,8 @@ export const UI_TRANSLATIONS: TranslationDictionary = {
   // Upsells
   "upsells.title": { ar: "تمديد الإقامة والخدمات", en: "Extensions & Services", fr: "Extensions et services", tr: "Uzatma ve hizmetler" },
   "upsells.requestBtn": { ar: "طلب", en: "Request", fr: "Demander", tr: "Talep et" },
+  "upsells.confirmBtn": { ar: "تأكيد الطلب", en: "Confirm Request", fr: "Confirmer", tr: "Talebi onayla" },
+  "upsells.confirmHint": { ar: "تأكيد إرسال الطلب للفريق المختص؟", en: "Confirm sending this request?", fr: "Confirmer l'envoi de cette demande ?", tr: "Bu talebi göndermeyi onaylıyor musunuz?" },
 
   // Concierge, Prayer & Qibla
   "concierge.breakfast": { ar: "الإفطار والبوفيه", en: "Breakfast & Buffet", fr: "Petit-déjeuner & Buffet", tr: "Kahvaltı & Büfe" },

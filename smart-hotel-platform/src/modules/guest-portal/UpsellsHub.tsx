@@ -19,13 +19,15 @@ export function UpsellsHub({
   const { loc, t, lang } = useLanguage();
   const [filter, setFilter] = useState<UpsellFilter>("all");
   const [brokenImageIds, setBrokenImageIds] = useState<Record<string, boolean>>({});
+  const [confirmingOfferId, setConfirmingOfferId] = useState<string | null>(null);
   const [requestingId, setRequestingId] = useState<string | null>(null);
 
-  const handleRequestClick = async (offer: UpsellOffer) => {
+  const handleConfirmRequest = async (offer: UpsellOffer) => {
     if (requestingId) return;
     setRequestingId(offer.id);
     try {
       await onRequestUpsell(offer);
+      setConfirmingOfferId(null);
     } finally {
       setRequestingId(null);
     }
@@ -61,7 +63,10 @@ export function UpsellsHub({
             <button
               key={f.key}
               type="button"
-              onClick={() => setFilter(f.key)}
+              onClick={() => {
+                setFilter(f.key);
+                setConfirmingOfferId(null);
+              }}
               className={`btn-tactile shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold ${
                 active
                   ? "btn-primary shadow-xs"
@@ -99,72 +104,108 @@ export function UpsellsHub({
               ? Crown
               : Gift;
           const showImage = Boolean(offer.imageUrl) && !brokenImageIds[offer.id];
+          const isConfirming = confirmingOfferId === offer.id;
 
           return (
             <div
               key={offer.id}
-              className="surface-card squircle-card flex items-center gap-3 p-3.5"
+              className={`surface-card squircle-card space-y-3 p-3.5 transition ${
+                isConfirming ? "border-[var(--border-strong)]" : ""
+              }`}
             >
-              {showImage ? (
-                <img
-                  src={offer.imageUrl}
-                  alt={loc(offer.title)}
-                  onError={() =>
-                    setBrokenImageIds((prev) => ({ ...prev, [offer.id]: true }))
-                  }
-                  className="h-16 w-16 shrink-0 rounded-[14px] bg-[var(--bg-muted)] object-cover"
-                />
-              ) : (
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-soft)] text-[var(--accent-gold)]">
-                  <Icon className="h-6 w-6" />
-                </div>
-              )}
+              <div className="flex items-center gap-3">
+                {showImage ? (
+                  <img
+                    src={offer.imageUrl}
+                    alt={loc(offer.title)}
+                    onError={() =>
+                      setBrokenImageIds((prev) => ({ ...prev, [offer.id]: true }))
+                    }
+                    className="h-16 w-16 shrink-0 rounded-[14px] bg-[var(--bg-muted)] object-cover"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[14px] bg-[var(--accent-soft)] text-[var(--accent-gold)]">
+                    <Icon className="h-6 w-6" />
+                  </div>
+                )}
 
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <h4 className="text-sm font-bold text-[var(--text-primary)]">
-                    {loc(offer.title)}
-                  </h4>
-                  {offer.badge && (
-                    <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-gold)]">
-                      {loc(offer.badge)}
-                    </span>
-                  )}
-                </div>
-
-                <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">
-                  {loc(offer.description)}
-                </p>
-
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
-                      {offer.price} {currency}
-                    </span>
-                    {offer.originalPrice && (
-                      <span className="text-xs text-[var(--text-muted)] line-through tabular-nums">
-                        {offer.originalPrice} {currency}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h4 className="text-sm font-bold text-[var(--text-primary)]">
+                      {loc(offer.title)}
+                    </h4>
+                    {offer.badge && (
+                      <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-gold)]">
+                        {loc(offer.badge)}
                       </span>
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={requestingId !== null}
-                    onClick={() => void handleRequestClick(offer)}
-                    className="btn-primary inline-flex min-h-[34px] items-center gap-1 rounded-full px-3.5 py-1 text-xs font-semibold disabled:opacity-60"
-                  >
-                    {requestingId === offer.id ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <>
+                  <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--text-muted)]">
+                    {loc(offer.description)}
+                  </p>
+
+                  <div className="mt-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-sm font-bold text-[var(--text-primary)] tabular-nums">
+                        {offer.price} {currency}
+                      </span>
+                      {offer.originalPrice && (
+                        <span className="text-xs text-[var(--text-muted)] line-through tabular-nums">
+                          {offer.originalPrice} {currency}
+                        </span>
+                      )}
+                    </div>
+
+                    {!isConfirming && (
+                      <button
+                        type="button"
+                        disabled={requestingId !== null}
+                        onClick={() => setConfirmingOfferId(offer.id)}
+                        className="btn-primary inline-flex min-h-[34px] items-center gap-1 rounded-full px-3.5 py-1 text-xs font-semibold disabled:opacity-60"
+                      >
                         <span>{t("upsells.requestBtn")}</span>
                         <ArrowUpRight className="h-3.5 w-3.5" />
-                      </>
+                      </button>
                     )}
-                  </button>
+                  </div>
                 </div>
               </div>
+
+              {isConfirming && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      {t("upsells.confirmHint")}
+                    </p>
+                    <p className="text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+                      {offer.price} {currency}
+                    </p>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={requestingId !== null}
+                      onClick={() => setConfirmingOfferId(null)}
+                      className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--text-secondary)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
+                    >
+                      {t("common.cancel")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={requestingId !== null}
+                      onClick={() => void handleConfirmRequest(offer)}
+                      className="btn-primary inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold disabled:opacity-60"
+                    >
+                      {requestingId === offer.id && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      <span>{t("upsells.confirmBtn")}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           );
         })}
